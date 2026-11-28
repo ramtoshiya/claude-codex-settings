@@ -55,7 +55,7 @@ export const isLoopbackHost = (hostname) =>
   LOOPBACK_HOST.test(hostname) || /\.local$/i.test(hostname);
 export const isGeneratedImageRoute = (value) => {
   const pathname = typeof value === "string" ? URL.parse(value)?.pathname : value?.pathname;
-  return /\/(?:opengraph|twitter)-image(?:-[a-f0-9]{6,})?$/i.test(pathname ?? "");
+  return /\/(?:opengraph|twitter)-image(?:-[a-f0-9]{6,})?(?:\.png)?$/i.test(pathname ?? "");
 };
 const CACHE_QUERY = new RegExp(`([?&])${CACHE_PARAM}=[^&]*(&|$)`);
 const CHARSET = /charset\s*=\s*["']?([\w:.-]+)/i;
@@ -194,6 +194,44 @@ export const allowsLargeImagePreview = (rules) =>
   rules.some((rule) => /^max-image-preview\s*:\s*large$/i.test(rule)) &&
   !rules.some((rule) => /^(noimageindex|max-image-preview\s*:\s*(none|standard))$/i.test(rule));
 
+export const SLOW_TTFB_MS = 1500;
+const AUTH_COOKIE_NAME = /(?:session|sess|sid|auth|token|jwt|pb_auth|csrf|xsrf|user|account)/i;
+const LOCALE_COOKIE_NAME = /^(?:lang|locale|hl|i18n|next_locale|country|region)$/i;
+
+export const getSetCookieNames = (headers) => [
+  ...new Set(
+    (headers?.getSetCookie?.() ?? [])
+      .map((line) => line.split(/[=;]/, 1)[0].trim())
+      .filter(Boolean)
+  ),
+];
+
+export const describeSetCookies = (cookieNames) => {
+  const authCookies = [];
+  const localeCookies = [];
+  const otherCookies = [];
+  for (const name of cookieNames) {
+    if (AUTH_COOKIE_NAME.test(name)) authCookies.push(name);
+    else if (LOCALE_COOKIE_NAME.test(name)) localeCookies.push(name);
+    else otherCookies.push(name);
+  }
+  const parts = [
+    authCookies.length && `auth/session cookies (${authCookies.join(", ")})`,
+    localeCookies.length && `locale cookies (${localeCookies.join(", ")})`,
+    otherCookies.length && `other cookies (${otherCookies.join(", ")})`,
+  ].filter(Boolean);
+  const guidance = authCookies.length
+    ? "Gate SSR auth/session lookups on an existing session cookie and avoid setting auth or session cookies on unauthenticated public HTML."
+    : "Confirm only intentional non-session locale cookies are emitted so CDN caching and unauthenticated crawls stay clean.";
+  return `Unauthenticated public HTML emitted Set-Cookie for ${cookieNames.join(", ")} (${parts.join("; ")}). ${guidance}`;
+};
+
+export const describeSlowTtfb = (ttfbMs) =>
+  `Unauthenticated HTML response took ${ttfbMs} ms to first byte (> ${SLOW_TTFB_MS} ms). Un-gated SSR auth or profile fetches on public routes often inflate TTFB and turn backend/DNS blips into public 500s.`;
+
+export const formatRateLimitMessage = (prefix = "HTTP 429") =>
+  `${prefix} (rate-limited). Check for shared SSR IP rate limits caused by un-gated auth or profile lookups on public routes.`;
+
 export const findMetaAttributeMismatches = (tags) => {
   const messages = new Set();
   for (const tag of tags) {
@@ -239,57 +277,154 @@ const readHtml = async (response) => {
   return new TextDecoder(charset).decode(bytes);
 };
 
+const MAX_ORIGIN_CONCURRENCY = 4;
+const RETRY_BACKOFF_MS = 200;
+const TRANSIENT_ERROR_CODES = new Set([
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_SOCKET",
+  "ECONNRESET",
+  "ETIMEDOUT",
+]);
+const originQueues = new Map();
+
+const isTransientFetchError = (error) => {
+  let current = error;
+  for (let depth = 0; depth < 4 && current && typeof current === "object"; depth++) {
+    if (typeof current.code === "string" && TRANSIENT_ERROR_CODES.has(current.code)) return true;
+    current = current.cause;
+  }
+  return false;
+};
+
+export const runWithOriginLimit = async (url, fn, maxConcurrent = MAX_ORIGIN_CONCURRENCY) => {
+  const origin = (typeof url === "string" ? URL.parse(url)?.origin : url?.origin) ?? "*";
+  let state = originQueues.get(origin);
+  if (!state) {
+    state = { active: 0, waiting: [] };
+    originQueues.set(origin, state);
+  }
+  if (state.active >= maxConcurrent) {
+    await new Promise((resolve) => state.waiting.push(resolve));
+  } else {
+    state.active++;
+  }
+  try {
+    return await fn();
+  } finally {
+    const next = state.waiting.shift();
+    if (next) {
+      next();
+    } else {
+      state.active--;
+      if (state.active === 0) originQueues.delete(origin);
+    }
+  }
+};
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export const fetchWithRetry = async (
+  url,
+  init = {},
+  { retries = 1, backoffMs = RETRY_BACKOFF_MS, timeoutMs = TIMEOUT_MS, consume } = {}
+) => {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await runWithOriginLimit(url, async () => {
+        const signal = init.signal ?? AbortSignal.timeout(timeoutMs);
+        const startedAt = performance.now();
+        const response = await fetch(url, { ...init, signal });
+        const ttfbMs = Math.round(performance.now() - startedAt);
+        return consume ? await consume(response, { ttfbMs }) : response;
+      });
+    } catch (error) {
+      if (attempt >= retries || init.signal?.aborted || !isTransientFetchError(error)) throw error;
+      if (backoffMs > 0) await sleep(backoffMs);
+    }
+  }
+};
+
 const fetchPage = async (userAgent, target) => {
   let url = new URL(target);
   const redirects = [];
-  const signal = AbortSignal.timeout(TIMEOUT_MS);
   while (true) {
     const search = withoutCache(url.search);
     url.search = `${search}${search ? "&" : ""}${CACHE_PARAM}=${crypto.randomUUID().slice(0, 8)}`;
-    const response = await fetch(url, {
-      // An empty Accept-Language replaces fetch's default "*", which some sites answer with a random locale.
-      headers: {
-        accept: "text/html,application/xhtml+xml",
-        "accept-language": "",
-        "user-agent": userAgent,
+    const result = await fetchWithRetry(
+      url,
+      {
+        // An empty Accept-Language replaces fetch's default "*", which some sites answer with a random locale.
+        headers: {
+          accept: "text/html,application/xhtml+xml",
+          "accept-language": "",
+          "user-agent": userAgent,
+        },
+        redirect: "manual",
       },
-      redirect: "manual",
-      signal,
-    });
-    const location = response.headers.get("location");
-    if (response.status < 300 || response.status > 399 || !location)
-      return { redirects, response, url };
+      {
+        consume: async (response, { ttfbMs }) => {
+          const location = response.headers.get("location");
+          if (response.status >= 300 && response.status <= 399 && location) {
+            await response.body?.cancel();
+            return { redirect: true, status: response.status, location };
+          }
+          const isHtml = response.ok && /html/i.test(response.headers.get("content-type") ?? "");
+          let html = null;
+          if (isHtml) html = await readHtml(response);
+          else await response.body?.cancel();
+          return {
+            redirect: false,
+            ok: response.ok,
+            status: response.status,
+            headers: response.headers,
+            html,
+            ttfbMs,
+            setCookieNames: getSetCookieNames(response.headers),
+          };
+        },
+      }
+    );
+    if (!result.redirect) return { redirects, ...result, url };
     if (redirects.length === MAX_REDIRECTS) throw new Error(`more than ${MAX_REDIRECTS} redirects`);
-    redirects.push({ status: response.status, url: pageUrl(url) });
-    url = new URL(location, url);
+    redirects.push({ status: result.status, url: pageUrl(url) });
+    url = new URL(result.location, url);
   }
 };
 
 const inspect = async ([agent, userAgent], target) => {
   const errors = [];
   const warnings = [];
-  let redirects, response, url, html;
+  let redirects, ok, status, headers, url, html, ttfbMs, setCookieNames;
   try {
-    ({ redirects, response, url } = await fetchPage(userAgent, target));
-    if (!response.ok) errors.push(`The page returned ${response.status}.`);
-    else if (!/html/i.test(response.headers.get("content-type") ?? "")) {
+    ({ redirects, ok, status, headers, url, html, ttfbMs, setCookieNames } = await fetchPage(userAgent, target));
+    if (!ok) {
+      errors.push(
+        status === 429
+          ? formatRateLimitMessage("The page returned 429")
+          : `The page returned ${status}.`
+      );
+    } else if (!/html/i.test(headers.get("content-type") ?? "")) {
       errors.push("The response is not HTML.");
     }
-    if (errors.length) await response.body?.cancel();
-    else html = await readHtml(response);
   } catch (error) {
     return { agent, errors: [`Fetch failed: ${error.cause?.message ?? error.message}.`], warnings };
   }
   const page = pageUrl(url);
-  const xRobotsTag = response.headers.get("x-robots-tag");
-  const base = { agent, status: response.status, url: page, redirects, xRobotsTag };
+  const xRobotsTag = headers.get("x-robots-tag");
+  const base = { agent, status, url: page, redirects, xRobotsTag, ttfbMs, setCookieNames };
   if (errors.length) return { ...base, errors, warnings };
 
   const jsonLd = [];
+  const scriptHrefs = [];
   // Keep an svg's accessible name as text, so a logo H1 is not read as empty.
   const doc = html.replace(RAW_TEXT, (match, element = "", attributes, body) => {
-    if (/application\/ld\+json/i.test(attributes)) jsonLd.push(body);
-    if (element.toLowerCase() !== "svg") return "";
+    const tagName = element.toLowerCase();
+    if (tagName === "script") {
+      if (/application\/ld\+json/i.test(attributes)) jsonLd.push(body);
+      const src = attributesOf(attributes).src?.trim();
+      if (src) scriptHrefs.push(src);
+    }
+    if (tagName !== "svg") return "";
     const label = attributesOf(attributes)["aria-label"];
     return ` ${label ?? clean(body.match(/<title\b[^>]*>([\s\S]*?)<\/title/i)?.[1] ?? "")} `;
   });
@@ -393,6 +528,8 @@ const inspect = async ([agent, userAgent], target) => {
     );
   }
   if (isNoindex) warnings.push("A robots rule says noindex.");
+  if (!isNoindex && setCookieNames.length) warnings.push(describeSetCookies(setCookieNames));
+  if (ttfbMs > SLOW_TTFB_MS) warnings.push(describeSlowTtfb(ttfbMs));
 
   const openGraph = { image: content("og:image", "og:image:url"), url: content("og:url") };
   for (const [label, value] of Object.entries(openGraph)) {
@@ -408,9 +545,15 @@ const inspect = async ([agent, userAgent], target) => {
     image: content("twitter:image", "twitter:image:src"),
   };
   if (twitter.image) flagLocalhost("twitter:image", twitter.image);
+  const isSameShareImage =
+    openGraph.image &&
+    twitter.image &&
+    (twitter.image === openGraph.image ||
+      (URL.parse(twitter.image, url)?.href &&
+        URL.parse(twitter.image, url)?.href === URL.parse(openGraph.image, url)?.href));
   const shareImages = [
     ["og:image", openGraph.image],
-    ["twitter:image", twitter.image !== openGraph.image && twitter.image],
+    ["twitter:image", !isSameShareImage && twitter.image],
   ].filter(([, value]) => value);
   for (const [label, value] of shareImages) {
     const imageUrl = URL.parse(value, url);
@@ -477,6 +620,31 @@ const inspect = async ([agent, userAgent], target) => {
   const icons = tags
     .filter((tag) => tag.name === "link" && tag.keys.some((key) => /^(icon|apple-touch-icon)/.test(key)))
     .map((tag) => ({ href: tag.attributes.href, rel: tag.keys.join(" ") }));
+  const manifestHref = find("link", "manifest")?.attributes.href?.trim() || null;
+  const stylesheetHrefs = [];
+  const preloadHrefs = [];
+  for (const tag of tags) {
+    if (tag.name !== "link" || !tag.attributes.href) continue;
+    if (tag.keys.includes("stylesheet")) stylesheetHrefs.push(tag.attributes.href);
+    else if (
+      (tag.keys.includes("preload") && tag.attributes.as?.toLowerCase() === "style") ||
+      tag.keys.includes("modulepreload")
+    ) {
+      preloadHrefs.push(tag.attributes.href);
+    }
+  }
+  const staticAssetCandidates = [...stylesheetHrefs, ...scriptHrefs, ...preloadHrefs];
+  const staticAssets = [];
+  const seenStaticAssets = new Set();
+  for (const rawHref of staticAssetCandidates) {
+    const resolved = URL.parse(rawHref, url);
+    if (!resolved || resolved.origin !== pageOrigin || !/^https?:$/i.test(resolved.protocol)) continue;
+    if (seenStaticAssets.has(resolved.href)) continue;
+    seenStaticAssets.add(resolved.href);
+    staticAssets.push(resolved.href);
+    if (staticAssets.length >= 6) break;
+  }
+  const htmlEncoding = (headers.get("content-encoding") ?? "").trim();
 
   return {
     ...base,
@@ -499,8 +667,11 @@ const inspect = async ([agent, userAgent], target) => {
         head: Buffer.byteLength(html.split(/<\/head\s*>|<body\b/i)[0]),
         html: Buffer.byteLength(html),
       },
+      htmlEncoding,
       emailObfuscated: html.includes("/cdn-cgi/l/email-protection"),
       icons,
+      manifestHref,
+      staticAssets,
       organization: organization && {
         logo: typeof logo === "string" ? logo : null,
         sameAs: [organization.sameAs ?? []].flat(),
@@ -524,6 +695,7 @@ const inspect = async ([agent, userAgent], target) => {
 const KB = 1024;
 const SHARE_FORMATS = /^image\/(jpeg|png|gif)$/;
 const GOOGLE_IMAGE_FORMATS = /^image\/(bmp|gif|jpeg|png|webp|svg\+xml|avif)$/;
+const COMPRESSED_ENCODING = /\b(gzip|br|zstd|deflate)\b/i;
 const UNREACHABLE = /^(ENOTFOUND|ECONNREFUSED)$/;
 // Read pixel size from the file header of the formats share cards and icons use.
 const imageSize = (bytes) => {
@@ -581,41 +753,167 @@ const lightOnly = (svg) => {
 };
 const downloadAsset = async (url) => {
   try {
-    const response = await fetch(url, {
-      headers: { "user-agent": AGENTS.browser },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    const type = response.headers.get("content-type")?.split(";")[0].trim() ?? "";
-    const xRobotsTag = response.headers.get("x-robots-tag") ?? "";
-    const length = Number(response.headers.get("content-length"));
-    // Browsers sniff favicons, so a generic binary type still counts when the header is an image.
-    const problem = !response.ok
-      ? `returned ${response.status}`
-      : !type.startsWith("image/") && type !== "application/octet-stream"
-        ? `is ${type || "untyped"}, not an image`
-        : null;
-    if (problem || length >= 5 * KB * KB) {
-      await response.body?.cancel();
-      return problem ? { problem, url: url.href } : { bytes: length, size: null, type, url: url.href, xRobotsTag };
-    }
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    const svg = type === "image/svg+xml" ? new TextDecoder().decode(bytes) : null;
-    const size = svg ? null : imageSize(bytes);
-    if (type === "application/octet-stream" && !size) return { problem: "is not an image", url: url.href };
-    return { bytes: bytes.length, size, svg, type, url: url.href, xRobotsTag };
+    return await fetchWithRetry(
+      url,
+      { headers: { "user-agent": AGENTS.browser } },
+      {
+        consume: async (response) => {
+          const type = response.headers.get("content-type")?.split(";")[0].trim() ?? "";
+          const xRobotsTag = response.headers.get("x-robots-tag") ?? "";
+          const length = Number(response.headers.get("content-length"));
+          // Browsers sniff favicons, so a generic binary type still counts when the header is an image.
+          const problem = !response.ok
+            ? `returned ${response.status}`
+            : !type.startsWith("image/") && type !== "application/octet-stream"
+              ? `is ${type || "untyped"}, not an image`
+              : null;
+          if (problem || length >= 5 * KB * KB) {
+            await response.body?.cancel();
+            return problem ? { problem, url: url.href } : { bytes: length, size: null, type, url: url.href, xRobotsTag };
+          }
+          const bytes = new Uint8Array(await response.arrayBuffer());
+          const svg = type === "image/svg+xml" ? new TextDecoder().decode(bytes) : null;
+          const size = svg ? null : imageSize(bytes);
+          if (type === "application/octet-stream" && !size) return { problem: "is not an image", url: url.href };
+          return { bytes: bytes.length, size, svg, type, url: url.href, xRobotsTag };
+        },
+      }
+    );
   } catch (error) {
     return { unchecked: error.cause?.code ?? error.cause?.message ?? error.message, url: url.href };
   }
 };
+const readUpTo = async (response, maxBytes, collect = false) => {
+  if (!response.body) return { bytes: 0, chunks: [], exceeded: false };
+  const reader = response.body.getReader();
+  const chunks = collect ? [] : null;
+  let bytes = 0;
+  let exceeded = false;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > maxBytes) {
+        exceeded = true;
+        break;
+      }
+      if (chunks) chunks.push(value);
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+  return { bytes, chunks: chunks ?? [], exceeded };
+};
+const inspectTextAsset = async (url) => {
+  try {
+    return await fetchWithRetry(
+      url,
+      { headers: { "user-agent": AGENTS.browser } },
+      {
+        consume: async (response) => {
+          const type = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() ?? "";
+          const encoding = (response.headers.get("content-encoding") ?? "").trim();
+          const cacheControl = (response.headers.get("cache-control") ?? "").trim();
+          const headerLen = Number(response.headers.get("content-length"));
+          if (!response.ok) {
+            await response.body?.cancel();
+            return { url: url.href, status: response.status, problem: `returned ${response.status}` };
+          }
+          if (/html/i.test(type)) {
+            await response.body?.cancel();
+            return { url: url.href, status: response.status, type, problem: `returned ${type} instead of a script or stylesheet` };
+          }
+          let bytes = 0;
+          const headerKnown = Number.isFinite(headerLen) && headerLen > 0;
+          if (headerKnown && (COMPRESSED_ENCODING.test(encoding) || headerLen >= KB)) {
+            bytes = headerLen;
+            await response.body?.cancel();
+          } else {
+            ({ bytes } = await readUpTo(response, 512 * KB));
+          }
+          return { url: url.href, status: response.status, type, encoding, cacheControl, bytes };
+        },
+      }
+    );
+  } catch (error) {
+    return { url: url.href, unchecked: error.cause?.code ?? error.cause?.message ?? error.message };
+  }
+};
+const inspectManifest = async (href, pageUrl, fetchAsset) => {
+  const resolved = URL.parse(href, pageUrl);
+  if (!resolved) return { url: href, problem: "is not a valid URL" };
+  try {
+    const result = await fetchWithRetry(
+      resolved,
+      {
+        headers: { "user-agent": AGENTS.browser, accept: "application/manifest+json,application/json,*/*" },
+      },
+      {
+        consume: async (response) => {
+          const type = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() ?? "";
+          const headerLen = Number(response.headers.get("content-length"));
+          if (!response.ok) {
+            await response.body?.cancel();
+            return { early: { url: resolved.href, status: response.status, type, problem: `returned ${response.status}` } };
+          }
+          if (/html/i.test(type)) {
+            await response.body?.cancel();
+            return { early: { url: resolved.href, status: response.status, type, problem: `is ${type}, not a JSON manifest` } };
+          }
+          if (Number.isFinite(headerLen) && headerLen > 512 * KB) {
+            await response.body?.cancel();
+            return { early: { url: resolved.href, status: response.status, type, problem: "exceeds 512 KB" } };
+          }
+          const { chunks, bytes, exceeded } = await readUpTo(response, 512 * KB, true);
+          if (exceeded) {
+            return { early: { url: resolved.href, status: response.status, type, problem: "exceeds 512 KB" } };
+          }
+          const merged = new Uint8Array(bytes);
+          let offset = 0;
+          for (const chunk of chunks) {
+            merged.set(chunk, offset);
+            offset += chunk.byteLength;
+          }
+          return { status: response.status, type, text: new TextDecoder().decode(merged) };
+        },
+      }
+    );
+    if (result.early) return result.early;
+    const { status, type, text } = result;
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      return { url: resolved.href, status, type, problem: "is not valid JSON" };
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { url: resolved.href, status, type, problem: "is not a JSON object" };
+    }
+    const rawIcons = Array.isArray(parsed.icons) ? parsed.icons.slice(0, 4) : [];
+    const icons = await Promise.all(
+      rawIcons
+        .map((icon) => (typeof icon?.src === "string" ? icon.src : null))
+        .filter(Boolean)
+        .map((src) => fetchAsset(src, resolved)),
+    );
+    return { url: resolved.href, status, type, icons };
+  } catch (error) {
+    return { url: resolved.href, unchecked: error.cause?.code ?? error.cause?.message ?? error.message };
+  }
+};
 const probe = async (url, redirect = "manual") => {
   try {
-    const response = await fetch(url, {
-      headers: { "user-agent": AGENTS.browser },
-      redirect,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    await response.body?.cancel();
-    return { location: response.headers.get("location"), status: response.status };
+    return await fetchWithRetry(
+      url,
+      { headers: { "user-agent": AGENTS.browser }, redirect },
+      {
+        consume: async (response) => {
+          await response.body?.cancel();
+          return { location: response.headers.get("location"), status: response.status };
+        },
+      }
+    );
   } catch (error) {
     return { unchecked: error.cause?.code ?? error.cause?.message ?? error.message };
   }
@@ -640,36 +938,68 @@ const probeChain = async (startUrl, probeMemo, maxHops = 5) => {
 };
 const probeUnknown = async (url) => {
   try {
-    const response = await fetch(url, {
-      headers: { "user-agent": AGENTS.browser },
-      redirect: "follow",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    const ct = response.headers.get("content-type") ?? "";
-    let canonical = null;
-    if (/html/i.test(ct) && response.body) {
-      const reader = response.body.getReader();
-      const chunks = [];
-      let total = 0;
-      while (total < 64 * KB) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        chunks.push(value);
-        total += value.byteLength;
+    return await fetchWithRetry(
+      url,
+      { headers: { "user-agent": AGENTS.browser }, redirect: "follow" },
+      {
+        consume: async (response) => {
+          const ct = response.headers.get("content-type") ?? "";
+          let canonical = null;
+          let hasJsonLd = false;
+          let indexRobots = false;
+          if (/html/i.test(ct) && response.body) {
+            const reader = response.body.getReader();
+            const chunks = [];
+            let total = 0;
+            try {
+              while (total < 64 * KB) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                chunks.push(value);
+                total += value.byteLength;
+              }
+            } finally {
+              await reader.cancel().catch(() => {});
+            }
+            const text = Buffer.concat(chunks).toString("utf8").slice(0, 64 * KB);
+            const isJsonLdAttr = (attributes) =>
+              /^application\/ld\+json(?:\s*;|$)/i.test((attributesOf(attributes).type ?? "").trim());
+            const stripped = text.replace(RAW_TEXT, (match, element = "", attributes = "") => {
+              if (element.toLowerCase() === "script" && isJsonLdAttr(attributes)) hasJsonLd = true;
+              return "";
+            });
+            if (!hasJsonLd) {
+              for (const match of stripped.matchAll(/<script\b([^>]*)>/gi)) {
+                if (isJsonLdAttr(match[1])) {
+                  hasJsonLd = true;
+                  break;
+                }
+              }
+            }
+            const robotsMetas = [];
+            for (const match of stripped.matchAll(/<(link|meta)\b([^>]*)>/gi)) {
+              const tagName = match[1].toLowerCase();
+              const attrs = attributesOf(match[2]);
+              if (tagName === "link") {
+                if (!canonical && (attrs.rel ?? "").toLowerCase().split(/\s+/).includes("canonical") && attrs.href) {
+                  canonical = attrs.href;
+                }
+              } else {
+                const metaName = (attrs.name ?? "").toLowerCase();
+                if ((metaName === "robots" || metaName === "googlebot") && attrs.content) {
+                  robotsMetas.push(attrs.content);
+                }
+              }
+            }
+            const robotsRules = googleRules(robotsMetas, "");
+            indexRobots = robotsRules.some((rule) => /^index$/i.test(rule)) && !hasNoindexRules(robotsRules);
+          } else {
+            await response.body?.cancel();
+          }
+          return { status: response.status, url: response.url, canonical, hasJsonLd, indexRobots };
+        },
       }
-      await reader.cancel().catch(() => {});
-      const text = Buffer.concat(chunks).toString("utf8").slice(0, 64 * KB);
-      for (const match of text.matchAll(/<link\b([^>]*)>/gi)) {
-        const attrs = attributesOf(match[1]);
-        if ((attrs.rel ?? "").toLowerCase().split(/\s+/).includes("canonical") && attrs.href) {
-          canonical = attrs.href;
-          break;
-        }
-      }
-    } else {
-      await response.body?.cancel();
-    }
-    return { status: response.status, url: response.url, canonical };
+    );
   } catch (error) {
     return { unchecked: error.cause?.code ?? error.cause?.message ?? error.message };
   }
@@ -730,7 +1060,7 @@ const checkSite = async ({ site, url }) => {
     return probes.get(key);
   };
   const touchLinked = site.icons.some((icon) => icon.rel.includes("apple-touch-icon"));
-  const [shares, logo, icons, rootTouchIcon, unknown, twinHop, httpHop] = await Promise.all([
+  const [shares, logo, icons, rootTouchIcon, unknown, twinHop, httpHop, manifest, staticAssets] = await Promise.all([
     Promise.all(site.shareImages.map(async ([label, href]) => ({ ...(await fetchAsset(href, page)), label }))),
     site.organization?.logo ? fetchAsset(site.organization.logo, page) : null,
     Promise.all(site.icons.map(async (icon) => ({ ...(await fetchAsset(icon.href, page)), rel: icon.rel }))),
@@ -738,6 +1068,8 @@ const checkSite = async ({ site, url }) => {
     probeUnknown(new URL(`/check-head-${crypto.randomUUID().slice(0, 8)}`, page)),
     twinUrl ? probeChain(twinUrl, probeMemo) : null,
     httpUrl ? probeChain(httpUrl, probeMemo) : null,
+    site.manifestHref ? inspectManifest(site.manifestHref, page, fetchAsset) : null,
+    Promise.all((site.staticAssets ?? []).map((href) => inspectTextAsset(new URL(href)))),
   ]);
   const side = ({ size }) => Math.min(size.width, size.height);
   // A declared asset that answers with an error is broken metadata. A failed connection is only unchecked.
@@ -849,8 +1181,41 @@ const checkSite = async ({ site, url }) => {
       warnings.push(`An unknown URL declares canonical ${unknownCanonical.href}, which can confuse crawlers on error pages.`);
     }
   }
+  if (unknown.hasJsonLd) {
+    warnings.push(
+      `An unknown URL (HTTP ${unknown.status}) includes JSON-LD structured data, which leaks page schema onto error or fallback pages.`
+    );
+  }
+  if (unknown.indexRobots) {
+    warnings.push(
+      `An unknown URL (HTTP ${unknown.status}) declares robots "index" without "noindex", which leaks indexable metadata onto error or fallback pages.`
+    );
+  }
   checkRedirectChain(twin, twinHop, page, warnings);
   checkRedirectChain(httpUrl?.href, httpHop, page, warnings);
+  if (site.bytes.html >= KB && !COMPRESSED_ENCODING.test(site.htmlEncoding)) {
+    warnings.push(
+      "The HTML response was served uncompressed (no Content-Encoding). Enable gzip or Brotli compression."
+    );
+  }
+  for (const asset of staticAssets) {
+    if (asset.problem) warnings.push(`Linked asset ${asset.url} ${asset.problem}.`);
+    else if (asset.unchecked) warnings.push(`Linked asset ${asset.url} could not be checked (${asset.unchecked}).`);
+    else {
+      if (asset.bytes >= KB && !COMPRESSED_ENCODING.test(asset.encoding)) {
+        warnings.push(`Linked asset ${asset.url} was served uncompressed (${Math.round(asset.bytes / KB)} KB, no Content-Encoding).`);
+      }
+      if (!asset.cacheControl) {
+        warnings.push(`Linked asset ${asset.url} has no Cache-Control header.`);
+      }
+    }
+  }
+  if (manifest && !broken("The web app manifest", manifest)) {
+    if (manifest.type && manifest.type !== "application/manifest+json" && manifest.type !== "application/json") {
+      warnings.push(`The web app manifest ${manifest.url} has Content-Type ${manifest.type} instead of application/manifest+json.`);
+    }
+    for (const icon of manifest.icons) broken("Manifest icon", icon);
+  }
   if (site.emailObfuscated)
     warnings.push('Cloudflare Email Obfuscation rewrote email addresses, so crawlers that skip JavaScript see "[email protected]".');
 
@@ -859,6 +1224,14 @@ const checkSite = async ({ site, url }) => {
     agent: "site",
     errors,
     warnings,
+    htmlEncoding: site.htmlEncoding || null,
+    manifest: manifest && { url: manifest.url, type: manifest.type ?? null, icons: manifest.icons?.length ?? 0 },
+    staticAssets: staticAssets.map((asset) => ({
+      url: asset.url,
+      bytes: asset.bytes ?? null,
+      encoding: asset.encoding || null,
+      cacheControl: asset.cacheControl || null,
+    })),
     shareImages: shares.map((image) => ({ bytes: image.bytes ?? null, label: image.label, xRobotsTag: image.xRobotsTag ?? "", ...summary(image) })),
     logo: logo && summary(logo),
     icons: [...icons, ...(rootTouchIcon ? [{ ...rootTouchIcon, rel: "apple-touch-icon (root)" }] : [])].map(
@@ -889,6 +1262,8 @@ const rows = (r) => [
     "json-ld",
     r.jsonLd.blocks ? `${r.jsonLd.blocks}: ${r.jsonLd.types.join(", ") || "no @type"}` : "none",
   ],
+  ["ttfb", r.ttfbMs != null ? `${r.ttfbMs} ms` : "n/a"],
+  ["set-cookie", r.setCookieNames?.length ? r.setCookieNames.join(", ") : "none"],
 ];
 
 export async function checkHead(target) {
@@ -941,6 +1316,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolvePath(process.ar
         ...site.shareImages.map((image) => [image.label, `${size(image)}, ${Math.round(image.bytes / KB)} KB`]),
         ["logo", site.logo ? `${size(site.logo)}, ${site.logo.url}` : "none"],
         ["icons", site.icons.map((icon) => `${icon.rel} ${size(icon)}`).join(", ") || "none"],
+        ...(site.manifest ? [["manifest", `${site.manifest.type || "untyped"}, ${site.manifest.icons} icons`]] : []),
+        ["html encoding", site.htmlEncoding || "none"],
         ["unknown url", site.unknownUrlStatus ?? "no response"],
         ["twin host", twin ? `${twin}${site.twin.location ? ` -> ${site.twin.location}` : ""}` : "n/a"],
       ])

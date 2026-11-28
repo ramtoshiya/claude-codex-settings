@@ -26,12 +26,14 @@ const fakePng = (width, height) => {
 
 async function serve(t, route) {
   const hits = []
-  const server = createServer((req, res) => {
+  const server = createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host}`)
     hits.push(url.pathname)
-    const reply = route(url, req) ?? { status: 404, body: 'Not found' }
-    res.writeHead(reply.status ?? 200, { 'content-type': reply.type ?? 'text/html', ...reply.headers })
-    res.end(reply.body ?? '')
+    const reply = await route(url, req, res)
+    if (res.writableEnded || req.socket.destroyed) return
+    const payload = reply ?? { status: 404, body: 'Not found' }
+    res.writeHead(payload.status ?? 200, { 'content-type': payload.type ?? 'text/html', ...payload.headers })
+    res.end(payload.body ?? '')
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -441,4 +443,376 @@ test('packaged seo-audit.zip runs standalone without cross-skill imports', async
   await exec('ln', ['-s', join(scripts, 'node_modules'), join(zipScripts, 'node_modules')])
   const { stdout } = await exec(process.execPath, [join(zipScripts, 'audit.mjs'), origin, '--json'])
   assert.equal(JSON.parse(stdout).valid, true)
+})
+
+test('checkHead surfaces uncompressed HTML/CSS/JS, missing static Cache-Control, and broken manifests', async (t) => {
+  const bigHtml = `${html('http://127.0.0.1', '/', '<link rel="stylesheet" href="/app.css"><script src="/app.js"></script><link rel="manifest" href="/site.webmanifest">', 'x'.repeat(1200))}`
+  const bigAsset = '/* pad */'.repeat(180)
+
+  const unoptimized = await serve(t, (u) => {
+    if (u.pathname === '/app.css') return { type: 'text/css', body: bigAsset }
+    if (u.pathname === '/app.js') return { type: 'application/javascript', body: bigAsset }
+    if (u.pathname === '/site.webmanifest') return { type: 'text/html', body: '<!doctype html><p>SPA</p>' }
+    if (u.pathname === '/') return { body: bigHtml.replaceAll('http://127.0.0.1', u.origin) }
+  })
+  const bad = await checkHead(unoptimized.origin)
+  assert.equal(bad.valid, false)
+  assert(bad.site.warnings.some((w) => /HTML response was served uncompressed/.test(w)))
+  assert(bad.site.warnings.some((w) => /app\.css was served uncompressed/.test(w)))
+  assert(bad.site.warnings.some((w) => /app\.js has no Cache-Control header/.test(w)))
+  assert(bad.site.errors.some((e) => /web app manifest.*not a JSON manifest/.test(e)))
+
+  const optimized = await serve(t, (u) => {
+    const gzHeaders = { 'content-encoding': 'gzip', 'cache-control': 'public, max-age=31536000, immutable' }
+    if (u.pathname === '/app.css') return { type: 'text/css', headers: gzHeaders, body: gzipSync(bigAsset) }
+    if (u.pathname === '/app.js') return { type: 'application/javascript', headers: gzHeaders, body: gzipSync(bigAsset) }
+    if (u.pathname === '/icon-192.png') return { type: 'image/png', body: fakePng(192, 192) }
+    if (u.pathname === '/site.webmanifest') {
+      return {
+        type: 'application/manifest+json',
+        headers: { 'cache-control': 'public, max-age=86400' },
+        body: JSON.stringify({ name: 'App', icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }] }),
+      }
+    }
+    if (u.pathname === '/') {
+      const originHtml = html(
+        u.origin,
+        '/',
+        `<link rel="stylesheet" href="/app.css"><script src="/app.js"></script><link rel="manifest" href="/site.webmanifest"><link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">`,
+        'x'.repeat(1200),
+      )
+      return { headers: { 'content-encoding': 'gzip' }, body: gzipSync(originHtml) }
+    }
+  })
+  const good = await checkHead(optimized.origin)
+  assert.equal(good.valid, true, JSON.stringify(good.site.errors))
+  assert(!good.site.warnings.some((w) => /uncompressed|Cache-Control|manifest/i.test(w)), JSON.stringify(good.site.warnings))
+
+  const preloads = Array.from({ length: 5 }, (_, i) => `<link rel="modulepreload" href="/chunk-${i}.js">`).join('')
+  const priorityServer = await serve(t, (u) => {
+    const gz = { 'content-encoding': 'gzip', 'cache-control': 'public, max-age=31536000' }
+    if (/^\/chunk-\d\.js$/.test(u.pathname)) return { type: 'application/javascript', headers: gz, body: gzipSync('export default 1;') }
+    if (u.pathname === '/main.css') return { type: 'text/css', body: bigAsset }
+    if (u.pathname === '/main.js') return { type: 'application/javascript', body: bigAsset }
+    if (u.pathname === '/big.webmanifest') return { type: 'application/manifest+json', body: 'x'.repeat(520 * 1024) }
+    if (u.pathname === '/') {
+      const page = html(
+        u.origin,
+        '/',
+        `${preloads}<link rel="stylesheet" href="/main.css"><script src="/main.js"></script><link rel="manifest" href="/big.webmanifest">`,
+        'x'.repeat(1200),
+      )
+      return { headers: { 'content-encoding': 'gzip' }, body: gzipSync(page) }
+    }
+  })
+  const prioritized = await checkHead(priorityServer.origin)
+  assert.equal(prioritized.valid, false)
+  assert(prioritized.site.warnings.some((w) => /main\.css was served uncompressed/.test(w)))
+  assert(prioritized.site.warnings.some((w) => /main\.js has no Cache-Control header/.test(w)))
+  assert(prioritized.site.errors.some((e) => /web app manifest.*exceeds 512 KB/.test(e)))
+})
+
+test('surfaces missing noindex on static .png social image routes and distinct twitter:image', async (t) => {
+  const { origin } = await serve(t, (u) => {
+    if (u.pathname === '/robots.txt') return { type: 'text/plain', body: 'User-agent: *\nAllow: /' }
+    if (u.pathname === '/opengraph-image.png') return { type: 'image/png', body: fakePng(1200, 630) }
+    if (u.pathname === '/twitter-image.png') return { type: 'image/png', body: fakePng(1200, 630) }
+    if (u.pathname === '/sub/twitter-image.png') return { type: 'image/png', headers: { 'X-Robots-Tag': 'noindex' }, body: fakePng(1200, 630) }
+    if (u.pathname === '/') {
+      return {
+        body: html(
+          u.origin,
+          '/',
+          `<meta property="og:image" content="${u.origin}/opengraph-image.png"><meta name="twitter:image" content="${u.origin}/twitter-image.png">`,
+          '<a href="/sub">Sub</a>'
+        ),
+      }
+    }
+    if (u.pathname === '/sub') {
+      return {
+        body: html(
+          u.origin,
+          '/sub',
+          `<meta property="og:image" content="${u.origin}/opengraph-image.png"><meta name="twitter:image" content="${u.origin}/sub/twitter-image.png">`
+        ),
+      }
+    }
+  })
+  const result = await auditSite(origin)
+  assert.deepEqual(failures(result), [])
+  assert(result.findings.some((f) => f.rule === 'page.non-html-indexable' && f.url === `${origin}/opengraph-image.png`))
+  assert(result.findings.some((f) => f.rule === 'page.non-html-indexable' && f.url === `${origin}/twitter-image.png`))
+  assert(!result.findings.some((f) => f.rule === 'page.non-html-indexable' && f.url === `${origin}/sub/twitter-image.png`))
+
+  const head = await checkHead(origin)
+  assert(head.site.warnings.some((w) => w.includes(`${origin}/opengraph-image.png`) && /no X-Robots-Tag: noindex/.test(w)))
+  assert(head.site.warnings.some((w) => w.includes(`${origin}/twitter-image.png`) && /no X-Robots-Tag: noindex/.test(w)))
+})
+
+test('flags self-canonical and hreflang emitted on noindex pages', async (t) => {
+  const { origin } = await serve(t, (u) => {
+    if (u.pathname === '/robots.txt') return { type: 'text/plain', body: 'User-agent: *\nAllow: /' }
+    if (u.pathname === '/') return { body: html(u.origin, '/', '', '<a href="/private-html">A</a><a href="/private-header">B</a><a href="/clean-noindex">C</a>') }
+    if (u.pathname === '/private-html') {
+      return {
+        headers: { 'X-Robots-Tag': 'noindex' },
+        body: html(u.origin, '/private-html', `<link rel="alternate" hreflang="en" href="${u.origin}/private-html">`),
+      }
+    }
+    if (u.pathname === '/private-header') {
+      return {
+        headers: { Link: `<${u.origin}/private-header>; rel="alternate"; hreflang="en"` },
+        body: '<!doctype html><html><head><title>Header Noindex</title><meta name="robots" content="noindex"></head><body><h1>Header Noindex</h1></body></html>',
+      }
+    }
+    if (u.pathname === '/clean-noindex') {
+      return {
+        headers: { 'X-Robots-Tag': 'noindex' },
+        body: '<!doctype html><html><head><title>Clean Noindex</title></head><body><h1>Clean Noindex</h1></body></html>',
+      }
+    }
+  })
+  const result = await auditSite(origin)
+  assert(result.findings.some((f) => f.rule === 'canonical.noindex-conflict' && f.url === `${origin}/private-html` && f.status === 'review'))
+  assert(result.findings.some((f) => f.rule === 'hreflang.noindex-conflict' && f.url === `${origin}/private-html` && f.status === 'review'))
+  assert(result.findings.some((f) => f.rule === 'hreflang.noindex-conflict' && f.url === `${origin}/private-header` && f.status === 'review'))
+  assert(!result.findings.some((f) => f.rule === 'canonical.noindex-conflict' && f.url === `${origin}/private-header`))
+  assert(!result.findings.some((f) => ['canonical.noindex-conflict', 'hreflang.noindex-conflict'].includes(f.rule) && f.url === `${origin}/clean-noindex`))
+})
+
+test('checkHead warns on leaked JSON-LD and index meta robots on 404 HTML shells', async (t) => {
+  const leaky = await serve(t, (u) => {
+    if (u.pathname === '/') return { body: html(u.origin, '/') }
+    return {
+      status: 404,
+      body: `<!doctype html><html><head><title>Not Found</title><meta name="robots" content="index, follow"><script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebSite', url: u.origin })}</script></head><body><h1>404</h1></body></html>`,
+    }
+  })
+  const leakyHead = await checkHead(leaky.origin)
+  assert(leakyHead.site.warnings.some((w) => /unknown URL.*JSON-LD/i.test(w)))
+  assert(leakyHead.site.warnings.some((w) => /unknown URL.*robots "index" without "noindex"/i.test(w)))
+
+  const clean = await serve(t, (u) => {
+    if (u.pathname === '/') return { body: html(u.origin, '/') }
+    return {
+      status: 404,
+      body: '<!doctype html><html><head><title>Not Found</title><meta name="robots" content="noindex, follow"><!-- <script type="application/ld+json">{}</script> --></head><body><h1>404</h1></body></html>',
+    }
+  })
+  const cleanHead = await checkHead(clean.origin)
+  assert(!cleanHead.site.warnings.some((w) => /JSON-LD|robots "index"/i.test(w)), JSON.stringify(cleanHead.site.warnings))
+})
+
+test('distinguishes temporary 302 and 307 entry redirects from permanent 301 redirects', async (t) => {
+  for (const status of [302, 307, 301]) {
+    const { origin } = await serve(t, (u) => {
+      if (u.pathname === '/') return { status, headers: { location: '/en' } }
+      if (u.pathname === '/robots.txt') return { type: 'text/plain', body: 'User-agent: *\nAllow: /' }
+      if (u.pathname === '/sitemap.xml') return { type: 'application/xml', body: `<urlset><url><loc>${u.origin}/en</loc></url></urlset>` }
+      if (u.pathname === '/en') return { body: html(u.origin, '/en') }
+    })
+    const result = await auditSite(origin)
+    assert.deepEqual(failures(result), [])
+    assert(result.findings.some((f) => f.rule === 'page.redirect' && f.url === `${origin}/`))
+    const temp = result.findings.find((f) => f.rule === 'page.temporary-redirect' && f.url === `${origin}/`)
+    if (status === 301) assert.equal(temp, undefined)
+    else assert(temp && temp.status === 'review' && temp.evidence.includes(String(status)))
+  }
+})
+
+test('retries transient socket resets, caps per-origin concurrency, and warns on dead literal robots.txt Allow paths', async (t) => {
+  let flakyHits = 0
+  let inFlight = 0
+  let maxInFlight = 0
+  const { origin, hits } = await serve(t, async (u, req) => {
+    inFlight++
+    maxInFlight = Math.max(maxInFlight, inFlight)
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 15))
+      if (u.pathname === '/robots.txt') {
+        return {
+          type: 'text/plain',
+          body: [
+            'User-agent: *',
+            'Allow: /',
+            'Allow: /landing/',
+            'Allow: /ok/',
+            'Allow: /wild/*',
+            'Allow: /exact$',
+            'Allow: /dead-2',
+            'Allow: /dead-3',
+            'Allow: /dead-4',
+            'Allow: /beyond-cap',
+            'Disallow: /blocked/',
+          ].join('\n'),
+        }
+      }
+      if (u.pathname === '/flaky') {
+        flakyHits++
+        if (flakyHits === 1) {
+          req.socket.resetAndDestroy()
+          return null
+        }
+        return { body: html(u.origin, '/flaky') }
+      }
+      if (u.pathname === '/always-reset') {
+        req.socket.resetAndDestroy()
+        return null
+      }
+      if (u.pathname === '/ok/') return { body: html(u.origin, '/ok/') }
+      if (['/landing/', '/dead-2', '/dead-3', '/dead-4', '/beyond-cap'].includes(u.pathname)) {
+        return { status: u.pathname === '/dead-2' ? 410 : 404, body: 'Missing' }
+      }
+      if (/^\/p\d$/.test(u.pathname)) return { body: html(u.origin, u.pathname) }
+      if (u.pathname === '/') {
+        const links = ['<a href="/flaky">Flaky</a>', '<a href="/always-reset">Bad</a>', ...Array.from({ length: 6 }, (_, i) => `<a href="/p${i}">P${i}</a>`)].join('')
+        const assets = Array.from({ length: 4 }, (_, i) => `<link rel="stylesheet" href="/a${i}.css">`).join('')
+        return { body: html(u.origin, '/', assets, links) }
+      }
+      if (/^\/a\d\.css$/.test(u.pathname)) return { type: 'text/css', headers: { 'cache-control': 'public, max-age=3600' }, body: 'body{}' }
+    } finally {
+      inFlight--
+    }
+  })
+
+  const result = await auditSite(origin, { maxPages: 12 })
+  assert(maxInFlight <= 4, `expected maxInFlight <= 4, got ${maxInFlight}`)
+  assert(result.pages.some((p) => p.url === `${origin}/flaky`), 'flaky page should succeed after retry')
+  assert.equal(hits.filter((p) => p === '/always-reset').length, 2)
+  assert(result.findings.some((f) => f.rule === 'page.fetch' && f.url === `${origin}/always-reset` && f.status === 'unchecked'))
+  for (const dead of ['/landing/', '/dead-2', '/dead-3', '/dead-4']) {
+    assert(result.findings.some((f) => f.rule === 'robots.dead-allow' && f.url === `${origin}${dead}` && f.status === 'review'), dead)
+  }
+  for (const skipped of ['/ok/', '/', '/wild/*', '/exact$', '/beyond-cap']) {
+    assert(!result.findings.some((f) => f.rule === 'robots.dead-allow' && f.url === `${origin}${skipped}`), skipped)
+  }
+  assert.equal(hits.includes('/beyond-cap'), false)
+  assert.equal(hits.includes('/wild/*'), false)
+  assert.equal(hits.includes('/exact$'), false)
+})
+
+test('flags unauthenticated public Set-Cookie headers by name only without leaking cookie values', async (t) => {
+  const secretSession = 'secret-session-value-do-not-leak'
+  const { origin } = await serve(t, (u) => {
+    if (u.pathname === '/robots.txt') return { type: 'text/plain', body: 'User-agent: *\nAllow: /' }
+    if (u.pathname === '/') {
+      return {
+        headers: {
+          'set-cookie': [
+            `pb_auth=${secretSession}; Path=/; HttpOnly`,
+            'lang=en; Path=/',
+          ],
+        },
+        body: html(u.origin, '/', '', '<a href="/locale-only">Locale</a><a href="/private">Private</a>'),
+      }
+    }
+    if (u.pathname === '/locale-only') {
+      return {
+        headers: { 'set-cookie': 'lang=tr; Path=/' },
+        body: html(u.origin, '/locale-only'),
+      }
+    }
+    if (u.pathname === '/private') {
+      return {
+        headers: { 'x-robots-tag': 'noindex', 'set-cookie': 'csrf=private-csrf-value; Path=/' },
+        body: html(u.origin, '/private'),
+      }
+    }
+  })
+
+  const result = await auditSite(origin)
+  const serialized = JSON.stringify(result)
+  assert.equal(serialized.includes(secretSession), false, 'Cookie values must never appear in audit output')
+  assert.equal(serialized.includes('private-csrf-value'), false, 'Cookie values on private pages must not leak')
+
+  const rootCookie = result.findings.find((f) => f.rule === 'page.set-cookie' && f.url === `${origin}/`)
+  assert(rootCookie && rootCookie.status === 'review')
+  assert.match(rootCookie.evidence, /pb_auth/)
+  assert.match(rootCookie.evidence, /lang/)
+  assert.match(rootCookie.evidence, /auth\/session cookies/i)
+  assert.match(rootCookie.evidence, /locale cookies/i)
+
+  const localeCookie = result.findings.find((f) => f.rule === 'page.set-cookie' && f.url === `${origin}/locale-only`)
+  assert(localeCookie && localeCookie.status === 'review')
+  assert.match(localeCookie.evidence, /locale cookies \(lang\)/i)
+  assert.doesNotMatch(localeCookie.evidence, /auth\/session cookies/i)
+
+  assert(!result.findings.some((f) => f.rule === 'page.set-cookie' && f.url === `${origin}/private`))
+  assert.deepEqual(result.pages.find((p) => p.url === `${origin}/`).setCookieNames, ['pb_auth', 'lang'])
+  assert.equal(result.head.agents[0].setCookieNames.includes('pb_auth'), true)
+  assert.equal(result.head.agents[0].warnings.some((w) => /pb_auth/.test(w) && !w.includes(secretSession)), true)
+})
+
+test('flags slow unauthenticated HTML TTFB (> 1500 ms) and surfaces shared SSR IP 429 guidance', async (t) => {
+  const slow = await serve(t, async (u) => {
+    if (u.pathname === '/robots.txt') return { type: 'text/plain', body: 'User-agent: *\nAllow: /' }
+    if (u.pathname === '/') {
+      await new Promise((resolve) => setTimeout(resolve, 1550))
+      return { body: html(u.origin, '/') }
+    }
+  })
+  const slowResult = await auditSite(slow.origin, { maxPages: 1 })
+  const ttfbFinding = slowResult.findings.find((f) => f.rule === 'page.slow-ttfb' && f.url === `${slow.origin}/`)
+  assert(ttfbFinding && ttfbFinding.status === 'review')
+  assert.match(ttfbFinding.evidence, /un-gated SSR auth or profile fetches/i)
+  assert(slowResult.pages[0].ttfbMs > 1500)
+  assert(slowResult.head.agents[0].ttfbMs > 1500)
+  assert(slowResult.head.agents[0].warnings.some((w) => /un-gated SSR auth or profile fetches/i.test(w)))
+
+  const rateLimited = await serve(t, (u) => {
+    if (u.pathname === '/robots.txt') return { type: 'text/plain', body: 'User-agent: *\nAllow: /' }
+    if (u.pathname === '/') return { body: html(u.origin, '/', '', '<a href="/limited">Limited</a>') }
+    if (u.pathname === '/limited') return { status: 429, body: 'Too Many Requests' }
+  })
+  const limitedAudit = await auditSite(rateLimited.origin)
+  const limitedFinding = limitedAudit.findings.find((f) => f.rule === 'page.fetch' && f.url === `${rateLimited.origin}/limited`)
+  assert(limitedFinding && limitedFinding.status === 'unchecked')
+  assert.match(limitedFinding.evidence, /shared SSR IP rate limits.*un-gated auth/i)
+
+  const entry429 = await serve(t, () => ({ status: 429, body: 'Too Many Requests' }))
+  const head429 = await checkHead(entry429.origin)
+  assert(head429.agents[0].errors.some((e) => /shared SSR IP rate limits.*un-gated auth/i.test(e)))
+})
+
+test('reports generated social image probe HTTP errors and rate-limit blocks', async (t) => {
+  const broken = await serve(t, (u) => {
+    if (u.pathname === '/robots.txt') return { type: 'text/plain', body: 'User-agent: *\nAllow: /' }
+    if (u.pathname === '/') {
+      return { body: html(u.origin, '/', '', '<a href="/guide">Guide</a><a href="/throttled">Throttled</a>') }
+    }
+    if (u.pathname === '/guide') {
+      return {
+        body: html(
+          u.origin,
+          '/guide',
+          `<meta property="og:image" content="${u.origin}/guide/opengraph-image" />`,
+          '<p>Guide</p>',
+        ),
+      }
+    }
+    if (u.pathname === '/guide/opengraph-image') return { status: 500, body: 'Error' }
+    if (u.pathname === '/throttled') {
+      return {
+        body: html(
+          u.origin,
+          '/throttled',
+          `<meta name="twitter:image" content="${u.origin}/throttled/twitter-image" />`,
+          '<p>Throttled</p>',
+        ),
+      }
+    }
+    if (u.pathname === '/throttled/twitter-image') return { status: 429, body: 'Too Many Requests' }
+  })
+  const result = await auditSite(broken.origin)
+  const failImg = result.findings.find(
+    (f) => f.rule === 'page.status' && f.url === `${broken.origin}/guide/opengraph-image`,
+  )
+  assert(failImg && failImg.status === 'fail')
+  assert.match(failImg.evidence, /500/)
+
+  const rateImg = result.findings.find(
+    (f) => f.rule === 'page.fetch' && f.url === `${broken.origin}/throttled/twitter-image`,
+  )
+  assert(rateImg && rateImg.status === 'unchecked')
+  assert.match(rateImg.evidence, /shared SSR IP rate limits/i)
 })

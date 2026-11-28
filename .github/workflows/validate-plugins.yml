@@ -88,6 +88,9 @@ jobs:
       - name: Test test-audit surfacing and compliance audits
         run: node --test plugins/test-audit/tests/*.test.mjs plugins/compliance/tests/*.test.mjs
 
+      - name: Test OAuth parity across app-auth and qa
+        run: node --test .github/scripts/test_oauth_parity.mjs
+
       - name: Install SQLite for QA contracts
         run: |
           sudo apt-get update
@@ -113,6 +116,12 @@ jobs:
 
       - name: Test commit format guard
         run: python .github/scripts/test_block_commit_format.py
+
+      - name: Test AI attribution guard
+        run: python .github/scripts/test_block_ai_attribution.py
+
+      - name: Test PR body leak guard
+        run: python .github/scripts/test_block_pr_body_leaks.py
 
       - name: Test format hook
         run: python .github/scripts/test_post_write.py
