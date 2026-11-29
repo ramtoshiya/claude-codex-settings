@@ -188,8 +188,8 @@
       "description": "Set up and run tracked QA journeys for websites, browser extensions, Android apps and backends. Verify user workflows with saved sessions and failure evidence."
     },
     "remote-mcp-skills": {
-      "title": "Build remote MCP connectors and interactive apps",
-      "description": "Ship a remote MCP connector with account sign-in, reliable HTTP transport and interactive views. Check compatibility across chat hosts."
+      "title": "Build and audit MCP-native remote servers and apps",
+      "description": "Design MCP-native web apps with stateless HTTP, OAuth 2.1, Skills over MCP, async tasks, elicitation, and interactive views. Run static build checks."
     },
     "compliance": {
       "title": "Security, privacy, and Google CASA Tier 2 compliance audits",
@@ -197,7 +197,11 @@
     },
     "reusable-app-components": {
       "title": "Reusable app authentication, emails and support chat",
-      "description": "Reuse app login, signup, transactional emails and Tawk support chat. Share tested components and account contracts while keeping each product's theme."
+      "description": "Reuse app login, signup, transactional emails and OpenDesk support chat. Share tested components and account contracts while keeping each product's theme."
+    },
+    "designmd-skills": {
+      "title": "Create, extract and audit DESIGN.md design systems",
+      "description": "Author and validate Google-spec DESIGN.md files, extract design tokens from existing apps or live URLs, and enforce contrast and cross-surface UI rules."
     }
   },
   "skills": {
@@ -745,9 +749,9 @@
       "related": ["qa/run-qa", "test-audit/test-audit"]
     },
     "remote-mcp-skills/remote-mcp": {
-      "title": "Serve remote MCP over HTTP with OAuth and MCP Apps",
-      "description": "Set up stateless MCP 2026-07-28, OAuth discovery and scoped tokens. Serve portable widget builds and verify tool metadata before testing in chat.",
-      "related": ["qa/run-qa", "qa/setup"]
+      "title": "Build and audit MCP-native web apps over stateless HTTP",
+      "description": "Add stateless MCP servers, OAuth 2.1, async tasks, interactive views, and reusable agent playbooks to web apps, and audit build artifacts before launch.",
+      "related": ["qa/run-qa", "qa/setup", "compliance/casa-audit"]
     },
     "react-skills/composition-patterns": {
       "title": "React component composition patterns skill",
@@ -806,7 +810,7 @@
     },
     "reusable-app-components/opendesk-support": {
       "title": "OpenDesk support chat, AI bots and knowledge sync",
-      "description": "Add themed OpenDesk chat with signed identity and product AI. Sync repository knowledge and manage support conversations through workspace APIs and MCP.",
+      "description": "Add themed OpenDesk chat with signed identity, verified email and ticket panels. Sync AI knowledge and manage support across channels via API or MCP.",
       "related": ["reusable-app-components/app-auth", "reusable-app-components/email-design"]
     },
     "seo-skills/programmatic-seo": {
@@ -983,6 +987,24 @@
       "title": "Core Web Vitals and website performance audit skill",
       "description": "Audit loading and interaction performance using current web metrics guidance. Investigate Lighthouse findings and measure changes to Core Web Vitals.",
       "related": ["cloudflare-skills/web-perf", "seo-skills/seo-audit"]
+    },
+    "designmd-skills/design-md": {
+      "title": "Author and audit DESIGN.md design systems",
+      "description": "Write Google-spec DESIGN.md files with structured color, type, and component tokens. Audit repos for contrast ratios, orphaned tokens, and layout rules.",
+      "related": [
+        "designmd-skills/extract-design-md",
+        "frontend-design-skills/product-ui-design",
+        "frontend-design-skills/anthropic-frontend-design"
+      ]
+    },
+    "designmd-skills/extract-design-md": {
+      "title": "Extract design tokens and DESIGN.md from code or URLs",
+      "description": "Analyze frontend source files or rendered web pages to extract color, typography, spacing, and component tokens into a structured DESIGN.md file.",
+      "related": [
+        "designmd-skills/design-md",
+        "frontend-design-skills/product-ui-design",
+        "frontend-design-skills/frontend-testing-debugging"
+      ]
     }
   }
 }

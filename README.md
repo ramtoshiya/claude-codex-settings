@@ -483,7 +483,7 @@ Frontend design, testing, and writing skills from [anthropics/claude-plugins-off
 | [`anthropic-frontend-design`](./plugins/frontend-design-skills/skills/anthropic-frontend-design/SKILL.md)   | Bold aesthetic direction, distinctive typography, anti-generic AI aesthetics      | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/anthropic-frontend-design.zip)  |
 | [`writing-guidelines`](./plugins/frontend-design-skills/skills/writing-guidelines/SKILL.md)                 | Review interface copy and text for clear, consistent writing                      | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/writing-guidelines.zip)         |
 
-Pairs naturally with `reusable-app-components`.
+Pairs naturally with `designmd-skills` and `reusable-app-components`.
 
 </details>
 
@@ -1265,7 +1265,7 @@ Install this plugin from the marketplace after publication. For a local checkout
 | [setup](./plugins/qa/skills/setup/SKILL.md)   | Discover components and build project-specific real journeys |
 | [run-qa](./plugins/qa/skills/run-qa/SKILL.md) | Run tracked journeys and inspect evidence                    |
 
-Use `qa.mcp` to check connector sign-in metadata, tool calls and interactive view resources over HTTP.
+Use `qa` to verify connector sign-in, server discovery, tool calls, background jobs, and interactive view resources over HTTP.
 
 Pairs naturally with `reusable-app-components`.
 
@@ -1274,7 +1274,7 @@ Pairs naturally with `remote-mcp-skills`.
 </details>
 
 <details>
-<summary><strong>remote-mcp-skills</strong> - Build remote MCP servers with account sign-in and interactive views</summary>
+<summary><strong>remote-mcp-skills</strong> - Build and audit remote MCP servers with OAuth, skills, tasks, and app views</summary>
 
 | Claude Code                                               | Codex CLI                                            | Cursor                                            | Antigravity CLI                                                   |
 | --------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------------- |
@@ -1286,17 +1286,18 @@ Pairs naturally with `remote-mcp-skills`.
 npx skills add https://github.com/fcakyon/claude-codex-settings/tree/main/plugins/remote-mcp-skills --skill '*'
 ```
 
-Build a connector that works across chat hosts and keeps users connected through deploys.
+Design web apps natively for AI connectors over stateless HTTP and verify repo, widget, and skill artifacts before running live `qa` checks.
 
-- Serve MCP tools over stateless HTTP and keep older connector URLs working.
-- Add account sign-in with OAuth and show which account is connected.
-- Package interactive views and diagnose when a host falls back to text.
+- Build workflow-oriented tools on top of your app's domain layer over stateless HTTP without session lock-in.
+- Add OAuth 2.1 account sign-in with client metadata discovery, pre-connection server cards, and browser WebMCP bridging.
+- Ship on-demand Skills over MCP playbooks, background Tasks, user confirmation prompts, live change streams, and inline interactive views.
+- Run the zero-dependency static auditor to catch outdated SDKs, stateful handlers, and broken widget bundles before testing live endpoints with `qa`.
 
-| Skill                                                                  | Purpose                                                  | ZIP                                                                                                                                                               |
-| ---------------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`remote-mcp`](./plugins/remote-mcp-skills/skills/remote-mcp/SKILL.md) | Remote transport, OAuth, connector branding and MCP Apps | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/remote-mcp.zip) |
+| Skill                                                                  | Purpose                                                            | ZIP                                                                                                                                                               |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`remote-mcp`](./plugins/remote-mcp-skills/skills/remote-mcp/SKILL.md) | MCP-native web apps, stateless HTTP, OAuth, views, and repo checks | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/remote-mcp.zip) |
 
-Pairs naturally with `qa`.
+Pairs naturally with `qa` and `compliance`.
 
 </details>
 
@@ -1354,6 +1355,33 @@ The test review playbook from [openclaw/openclaw](https://github.com/openclaw/op
 | Skill                                                           | Description                                          | ZIP                                                                                                                                                               |
 | --------------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`test-audit`](./plugins/test-audit/skills/test-audit/SKILL.md) | Gate new tests and prune low-value or duplicate ones | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/test-audit.zip) |
+
+</details>
+
+<details>
+<summary><strong>designmd-skills</strong> - Create, extract, and audit structured DESIGN.md design systems across repos</summary>
+
+| Claude Code                                             | Codex CLI                                          | Cursor                                            | Antigravity CLI                                                 |
+| ------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------- | --------------------------------------------------------------- |
+| `claude plugin install designmd-skills@claude-settings` | `codex plugin add designmd-skills@claude-settings` | Run `agent`, enter `/plugin`, and install by name | `uv run .github/scripts/antigravity.py install designmd-skills` |
+
+**Skills CLI**
+
+```bash
+npx skills add https://github.com/fcakyon/claude-codex-settings/tree/main/plugins/designmd-skills --skill '*'
+```
+
+Keep visual tokens, typography, contrast ratios, and component rules in a single Google-spec `DESIGN.md` contract across repositories.
+
+- [`design-md`](./plugins/designmd-skills/skills/design-md/SKILL.md): Author and maintain Google-format `DESIGN.md` specs (`version: alpha`) and run the bundled zero-dependency `audit-design-md.mjs` checker across repos.
+- [`extract-design-md`](./plugins/designmd-skills/skills/extract-design-md/SKILL.md): Synced from [google-labs-code/stitch-skills](https://github.com/google-labs-code/stitch-skills) to extract design tokens and `DESIGN.md` specs from frontend codebases or live URLs.
+
+| Skill                                                                              | Description                                                         | ZIP                                                                                                                                                                      |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`design-md`](./plugins/designmd-skills/skills/design-md/SKILL.md)                 | Author, align, and audit Google-spec `DESIGN.md` design systems     | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/design-md.zip)         |
+| [`extract-design-md`](./plugins/designmd-skills/skills/extract-design-md/SKILL.md) | Extract `DESIGN.md` design tokens from source code or rendered URLs | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/extract-design-md.zip) |
+
+Pairs naturally with `frontend-design-skills`.
 
 </details>
 
@@ -1445,7 +1473,7 @@ For Codex CLI, see the recipe at [`.codex/config-minimax.toml`](./.codex/config-
 
 Configuration in [`~/.codex/config.toml`](./.codex/config.toml):
 
-- **Model**: `gpt-6.1-sol` with `model_reasoning_effort` set to "high"
+- **Model**: `gpt-6.2-sol` with `model_reasoning_effort` set to "high"
 - **Sandbox**: `workspace-write` with network access enabled
 - **Auto mode**: the "Approve for me" option under `/approvals`, set by `approvals_reviewer = "auto_review"`. A reviewer subagent judges each escalation against the `[auto_review] policy` block in [`.codex/config.toml`](./.codex/config.toml) instead of stopping to ask you, so it trades tokens for far fewer prompts. The policy mirrors the `autoMode` block in [`.claude/settings.json`](./.claude/settings.json)
 - **Plugins**: a curated set enabled from this marketplace (`simplify`, `github-dev`, `python-skills`, and more)
