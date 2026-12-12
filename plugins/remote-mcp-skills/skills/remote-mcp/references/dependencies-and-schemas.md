@@ -62,7 +62,7 @@ export async function handleStatelessMcpPost(req: Request): Promise<Response> {
       title: "Search items",
       description: "Search workspace items by query and optional status filter.",
       inputSchema: z.object({ query: z.string().min(1), status: z.enum(["open", "closed"]).optional() }),
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+      annotations: { title: "Search items", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     async ({ query, status }) => ({ content: [{ type: "text", text: `Searched ${query} (${status ?? "all"})` }] }),
   );
@@ -84,9 +84,27 @@ import { defineConfig } from "vite";
 import { viteSingleFile } from "vite-plugin-singlefile";
 
 export default defineConfig({
-  plugins: [react(), viteSingleFile()],
+  plugins: [
+    react(),
+    {
+      name: "strip-mcp-schema-descriptions",
+      transform(code, id) {
+        if (!id.includes("@modelcontextprotocol/")) return null;
+        return code.replace(/\.describe\((?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)\)/g, "");
+      },
+    },
+    viteSingleFile(),
+  ],
   publicDir: false,
-  build: { outDir: "dist-widget", rollupOptions: { input: "widget.html" } },
+  build: {
+    outDir: "dist-widget",
+    rollupOptions: {
+      input: "widget.html",
+      treeshake: {
+        moduleSideEffects: (id) => !id.includes("@modelcontextprotocol/") && !id.includes("/zod/"),
+      },
+    },
+  },
 });
 ```
 
@@ -156,5 +174,158 @@ Static `<endpoint>/server-card` and stateless MRTR `input_required` response:
       }
     }
   }
+}
+```
+
+## Enterprise-Managed Authorization and Claude Express Setup
+
+RFC 8414 authorization server metadata fields for ID-JAG token exchange and optional Claude Express Admin Setup:
+
+```json
+{
+  "grant_types_supported": ["authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:jwt-bearer"],
+  "scopes_supported": ["mcp:read", "mcp:write", "offline_access", "ema_issuer:manage"],
+  "client_id_metadata_document_supported": true
+}
+```
+
+Token response for `ema_issuer:manage` (single-use setup token without `refresh_token`) and Claude's `PUT` payload to `ema_setup_endpoint` (rules in [OAuth and security](oauth-and-security.md)):
+
+```json
+{
+  "access_token": "short-lived-single-use-setup-token",
+  "token_type": "Bearer",
+  "expires_in": 300,
+  "scope": "ema_issuer:manage",
+  "ema_setup_endpoint": "https://auth.example.com/oauth/ema/trusted-issuer"
+}
+```
+
+```json
+{
+  "ema_issuer": "https://identity.anthropic.com/issuers/<issuer-id>"
+}
+```
+
+## Multi-host plugin marketplace bundle
+
+`plugin.json`, `mcp.json`, `mcp_config.json`, `.claude-plugin/plugin.json`, and `server.json` side by side in one bundle directory:
+
+```json
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "acme",
+  "displayName": "Acme",
+  "version": "1.0.0",
+  "description": "Manage Acme records, tasks, and alerts directly from your workspace.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": ["List my open Acme tasks"],
+  "author": { "name": "Acme Corp", "url": "https://example.com" },
+  "homepage": "https://example.com/docs/mcp/",
+  "repository": "https://github.com/acme/acme",
+  "license": "MIT",
+  "keywords": ["acme", "tasks", "workspace"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Acme",
+        "shortDescription": "Manage Acme tasks and records",
+        "longDescription": "Search Acme records, manage open tasks, and save drafts over remote MCP. Acme only accesses data available to your connected account.",
+        "developerName": "Acme Corp",
+        "category": "Productivity",
+        "websiteURL": "https://example.com",
+        "supportURL": "https://example.com/support",
+        "privacyPolicyURL": "https://example.com/privacy",
+        "termsOfServiceURL": "https://example.com/terms",
+        "defaultPrompt": ["List my open Acme tasks"],
+        "brandColor": "#2357C6",
+        "composerIcon": "./assets/icon.png",
+        "composerIconDark": "./assets/icon-dark.png",
+        "logo": "./assets/logo.png",
+        "logoDark": "./assets/logo-dark.png"
+      },
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "List open tasks",
+              "prompt": "List my open Acme tasks.",
+              "tools_triggered": "acme_list_tasks",
+              "expected_behavior": "Return the open tasks of the test account with links."
+            }
+          ],
+          "negative": [{ "description": "Unsupported payment", "prompt": "Transfer $100 to another account." }]
+        },
+        "demo_recording_url": "https://www.youtube.com/watch?v=example",
+        "commerce": false
+      },
+      "publication": {
+        "countries": ["US", "GB"],
+        "release_notes": "Initial release."
+      }
+    }
+  }
+}
+```
+
+The template shows one test case of each kind to stay short. [Marketplace submission](marketplace-submission.md) lists the counts and limits a submission needs.
+
+`mcp.json` (the Agent Plugins mcp `$schema`, `type: "streamable-http"`, and the OpenAI auth OpenAI's upload requires) and `mcp_config.json` (`serverUrl`):
+
+```json
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "acme": {
+      "type": "streamable-http",
+      "url": "https://example.com/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "client": { "mode": "cimd" },
+            "authorizationUrl": "https://example.com/oauth/authorize",
+            "tokenUrl": "https://example.com/oauth/token"
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+```json
+{
+  "mcpServers": {
+    "acme": { "serverUrl": "https://example.com/mcp" }
+  }
+}
+```
+
+`.claude-plugin/plugin.json` and `server.json`:
+
+```json
+{
+  "name": "acme",
+  "version": "1.0.0",
+  "description": "Manage Acme records, tasks, and alerts directly from your workspace.",
+  "author": { "name": "Acme Corp", "url": "https://example.com" },
+  "homepage": "https://example.com/docs/mcp/",
+  "repository": "https://github.com/acme/acme",
+  "license": "MIT",
+  "keywords": ["acme", "tasks", "workspace"],
+  "mcpServers": "./mcp.json"
+}
+```
+
+```json
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.example/acme",
+  "title": "Acme",
+  "description": "Manage Acme records, tasks, and alerts directly from your workspace.",
+  "version": "1.0.0",
+  "websiteUrl": "https://example.com",
+  "remotes": [{ "type": "streamable-http", "url": "https://example.com/mcp" }]
 }
 ```

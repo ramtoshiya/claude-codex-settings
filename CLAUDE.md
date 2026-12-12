@@ -292,9 +292,9 @@ Commands work in Claude Code and Cursor, which reads only `name` and `descriptio
 
 ### Antigravity packaging
 
-Use `uv run .github/scripts/antigravity.py install <plugin...>` after cloning this repo, or `uv run .github/scripts/antigravity.py sync` to install the curated plugin set and merge `.gemini/config/config.json` and `.gemini/antigravity-cli/settings.json` into `~/.gemini` while keeping local plugins and `trustedWorkspaces`. The installer copies shared skills and their scripts/assets into a temporary native bundle, normalizes skill folder names, keeps bodies over 24,000 bytes in `INSTRUCTIONS.md`, copies `.mcp.json` to native `mcp_config.json`, and calls `agy plugin install`. It converts PreToolUse and PostToolUse command hooks on Bash, Write, Edit, and MultiEdit (see Antigravity hooks) and excludes agents, commands, output styles, and every other hook. Plugins with none of the supported components have no Antigravity manifest and no install option.
+Use `uv run .github/scripts/antigravity.py install <plugin...>` after cloning this repo, or `uv run .github/scripts/antigravity.py sync` to install the curated plugin set and merge `.gemini/config/config.json` and `.gemini/antigravity-cli/settings.json` into `~/.gemini` while keeping local plugins and `trustedWorkspaces`. The installer copies shared skills and their scripts/assets into a temporary native bundle, normalizes skill folder names, keeps bodies over 24,000 bytes in `INSTRUCTIONS.md`, copies `.mcp.json` to native `mcp_config.json`, and calls `agy plugin install`. It converts PreToolUse and PostToolUse command hooks on Bash, Write, Edit, MultiEdit, and portable `(?:mcp__|MCP:)` MCP matchers (including `call_mcp_tool`, see Antigravity hooks) and excludes agents, commands, output styles, and every other hook. Plugins with none of the supported components have no Antigravity manifest and no install option.
 
-Native validation and hook behavior were checked with Antigravity CLI 1.5.14. Its native bundles read MCP servers from `mcp_config.json`, while portable Agent Plugins use a different schema and `mcp.json`.
+Native validation and hook behavior were checked with Antigravity CLI 1.5.14. Its native bundles read MCP servers from `mcp_config.json`, while portable Agent Plugins use a different schema and `mcp.json`. In Antigravity CLI 1.5.25 settings, `command()` rules match by token prefix, `regex:` targets anchor each whitespace-separated token, and deny beats allow, so an exact-command allow needs a paired deny for extra tokens.
 
 #### Antigravity hooks
 
@@ -302,7 +302,7 @@ Native validation and hook behavior were checked with Antigravity CLI 1.5.14. It
 - Commands run in the installed plugin folder, so use `./hooks/...`. `${CLAUDE_PLUGIN_ROOT}` is unset, and strict validation warns on `${PLUGIN_ROOT}` because older versions lack it.
 - Input has `hookEventName`, `cwd` (the workspace), and `toolCall.name`/`toolCall.args`. Models call `write_file` and `edit_file` while the docs list `write_to_file`, `replace_file_content`, and `multi_replace_file_content`, so the adapter's `TOOLS` table maps both sets.
 - PreToolUse answers `{"decision": "deny" | "ask" | "allow", "reason": "..."}` with exit 0. Version 1.5.14 blocks the call on any non-zero exit, although the docs say it fails open, so never signal through exit codes. PostToolUse answers `{}` and gets no tool output.
-- `.github/scripts/antigravity_hook.py` runs every command of a converted group. It rewrites the input to Claude's `tool_name`, `tool_input`, and `cwd`, drops the `CLAUDECODE` that agy inherits when started inside Claude Code, and returns the strictest Claude deny, ask, or exit 2 as `decision`, so each hook script keeps one source for all tools. The simplify guard still checks `CLAUDECODE` and stays inert under Antigravity, while `github-dev` hooks enforce deterministic format, attribution, visual proof, and leak checks on shell commands (Claude, Codex, Antigravity, Cursor) and PR/issue MCP calls where MCP hooks run (Claude and Cursor, while Antigravity excludes MCP hooks).
+- `.github/scripts/antigravity_hook.py` runs every command of a converted group. It rewrites the input to Claude's `tool_name`, `tool_input`, and `cwd`, forwards `conversationId` as `session_id`, normalizes `call_mcp_tool` (and preserves `mcp_*` args), drops the `CLAUDECODE` that agy inherits when started inside Claude Code, and returns the strictest Claude deny, ask, or exit 2 as `decision`, so each hook script keeps one source for all tools. The simplify guard still checks `CLAUDECODE` and stays inert under Antigravity, while `github-dev` hooks enforce deterministic format, attribution, visual proof, leak, and skill-loaded checks on shell commands (Claude, Codex, Antigravity, Cursor) and PR/issue MCP calls (Claude and Cursor natively, plus Antigravity bundles with `mcp_*` matchers when invoked by a compatible harness).
 - For a live check without a global install, put the converted groups in a scratch workspace's `.agents/hooks.json` with absolute `cd <bundle> &&` prefixes and run `agy -p`.
 
 Codex and Cursor both support portable Agent Plugins (`plugin.json` and `mcp.json`) as well as their compatibility layouts. Keep `.mcp.json` in the `{"mcpServers": {...}}` form that all four tools read, and set `"mcpServers": "./.mcp.json"` in `.cursor-plugin/plugin.json`, because Cursor otherwise only looks for `mcp.json`. Keep the current compatibility manifests for existing hooks and agents. Share source metadata and skills, but retain separate marketplace adapters: Codex uses `.agents/plugins/marketplace.json` with structured `source` and `policy`. Cursor uses `.cursor-plugin/marketplace.json` with its own entry fields. `agy plugin install` takes a local folder, a GitHub repo URL, or `<name>@antigravity-plugins-official`, and accepts no other marketplace name. On a raw Claude Code plugin it maps hook matchers but leaves hook inputs and outputs unconverted, so keep the bundler.
@@ -401,7 +401,7 @@ See `### Description handling` (Marketplace Plugin Conventions) for the list of 
 
 ## Commit and PR Writing Style
 
-**Run the `/simplify` skill on the staged diff before every commit, docs-only commits included, then apply its findings.**
+**Before every commit (docs-only commits included), run `/simplify` as four parallel agents on the staged diff. Before opening a PR or pushing new commits to one, run `/code-review high --fix` and list each review run per `github-dev:create-pr`. Before merging into `main` without a PR, run it across `git diff origin/main...HEAD`.**
 
 This repo contains config files (JSON settings, allowlist rules, hooks) rather than application code. Commit messages and PR descriptions should be written in plain language that anyone can understand, not just Claude Code plugin developers.
 
@@ -411,7 +411,8 @@ This repo contains config files (JSON settings, allowlist rules, hooks) rather t
 - Always name the concrete object you're acting on. "fix: add license fields" is useless (to what?). "fix: add license field to plugin manifests" tells the next reader exactly what changed
 - Keep PR bodies short: lead with why, short scannable bullets (one point each), a diff or snippet, numbers over adjectives
 - PR titles and bodies must read standalone months later: never reference session shorthand ("PR-cf", "the last orphan content PR"), only real PR numbers (`#176`)
-- Site design changes need before/after visuals in the PR body, never a text description of the change. Never commit visuals into the repo and never upload them to release assets: pass local paths via `gh pr create|edit --body-file ... --attach before.png --attach after.png` (`gh >= 2.99.0`) referencing them inline in the body table so `gh` uploads them to GitHub `user-attachments`.
+- Site design changes need before/after visuals in the PR body, never a text description alone. Prefer before/after or bad/good example visuals on design skill or guideline PRs (`frontend-design-skills`, `designmd-skills`) as well.
+- Never commit visuals into the repo or upload them to release assets: pass local paths via `gh pr create|edit --body-file ... --attach ...` (`gh >= 2.99.0`) and reference them inline in `--body-file` so `gh` uploads them to GitHub `user-attachments`.
 
 ## Validation
 
@@ -462,8 +463,8 @@ bash .github/scripts/sync-seo-skills.sh
 bash .github/scripts/sync-agent-browser-skills.sh
 bash .github/scripts/sync-anthropic-office-skills.sh
 bash .github/scripts/sync-openai-office-skills.sh
+bash .github/scripts/sync-cirro-skills.sh
 bash .github/scripts/sync-cloudflare-skills.sh
-bash .github/scripts/sync-web-performance-skills.sh
 bash .github/scripts/sync-hetzner-skills.sh
 bash .github/scripts/sync-dokploy-skills.sh
 bash .github/scripts/sync-openship-skills.sh
@@ -478,6 +479,8 @@ Modern Web Guidance syncs both GoogleChrome skills from the npm release pinned i
 `frontend-testing-debugging` is maintained locally. The frontend sync packages it without replacing it from upstream.
 `writing-guidelines/SKILL.md` is regenerated from the Vercel import by `frontend-design-skills/patch-writing-guidelines.mjs`. Keep custom writing rules in its repo-owned `references/` directory, which the sync never replaces. `test_frontend_skills_sync.mjs` runs the sync twice against local fixture upstreams and fails if custom content changes.
 OpenClaw test-audit keeps its detailed checklist in `references/audit.md`. Sync it alongside `SKILL.md` and `CAMPAIGN.md`, and adapt repository-specific workflow links in both the skill and checklist.
+
+The Capture plugin installs the matching Cirro build from OpenAI on first use. To refresh the pin, run `sync-cirro-skills.sh <version>-<commit12>`, review the checksum changes, and bump Capture's version. CCS releases package the setup instructions and lock in `cirro-setup.zip`.
 
 #### When a sync script fails
 

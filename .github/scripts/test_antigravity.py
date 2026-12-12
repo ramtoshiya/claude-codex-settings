@@ -11,8 +11,6 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from pathlib import Path
-
 from antigravity import (
     CONFIG_TEMPLATE,
     HOOK_ADAPTER,
@@ -24,6 +22,7 @@ from antigravity import (
     package_plugin,
     sync_antigravity,
 )
+from pathlib import Path
 
 
 class PackagingTests(unittest.TestCase):
@@ -56,8 +55,59 @@ class PackagingTests(unittest.TestCase):
         raw_settings = SETTINGS_TEMPLATE.read_text()
         settings = json.loads(raw_settings)
         self.assertEqual(settings["agentMode"], "auto")
-        self.assertEqual(settings["toolPermission"], "proceed-in-sandbox")
+        self.assertIs(settings["enableTerminalSandbox"], False)
+        self.assertNotIn("toolPermission", settings)
         self.assertIn("allow", settings["permissions"])
+        self.assertIn("read_url(*)", settings["permissions"]["allow"])
+        self.assertIn("read_file(~/.local/bin)", settings["permissions"]["allow"])
+        self.assertNotIn("read_file(~/.config/gh)", settings["permissions"]["allow"])
+        for rule in (
+            "mcp(slack/channels_list)",
+            "mcp(slack/channels_me)",
+            "mcp(slack/conversations_history)",
+            "mcp(slack/conversations_replies)",
+            "mcp(slack/conversations_search_messages)",
+            "mcp(slack/conversations_unreads)",
+            "mcp(slack/usergroups_list)",
+            "mcp(slack/users_search)",
+            "mcp(alim/calendar_events_list)",
+            "mcp(alim/connections_list)",
+            "mcp(alim/email_attachment_read)",
+            "mcp(alim/email_threads_list)",
+            "mcp(alim/entities_list)",
+            "mcp(alim/handoff_read)",
+            "mcp(alim/meeting_ask)",
+            "mcp(alim/meeting_read)",
+            "mcp(alim/meeting_screenshot_read)",
+            "mcp(alim/meetings_list)",
+            "mcp(alim/meetings_search)",
+            "mcp(alim/read_email_thread)",
+            "mcp(alim/task_read)",
+            "mcp(alim/tasks_list)",
+            "mcp(alim/whoami)",
+            "mcp(orc/*)",
+            "mcp(openship/*)",
+        ):
+            self.assertIn(rule, settings["permissions"]["allow"])
+        self.assertIn("ask", settings["permissions"])
+        for ask_rule in (
+            "mcp(openship/delete_projects_by_id)",
+            "mcp(openship/delete_deployments_by_id)",
+            "mcp(openship/delete_system_servers_by_id)",
+            "mcp(openship/post_system_servers_by_id_exec)",
+            "mcp(openship/post_projects_by_id_services_by_serviceId_exec)",
+            "mcp(openship/post_system_remove)",
+            "mcp(openship/post_backup_restores_by_restoreId_apply)",
+        ):
+            self.assertIn(ask_rule, settings["permissions"]["ask"])
+        for disallowed in (
+            "mcp(slack/*)",
+            "mcp(alim/*)",
+            "mcp(slack/conversations_mark)",
+            "mcp(alim/task_create)",
+            "mcp(openship/delete_projects_by_id)",
+        ):
+            self.assertNotIn(disallowed, settings["permissions"]["allow"])
         self.assertNotIn("trustedWorkspaces", settings)
         self.assertNotIn("/home/", raw_settings)
         self.assertNotIn("/Users/", raw_settings)
@@ -76,20 +126,59 @@ class PackagingTests(unittest.TestCase):
             {
                 "trustedWorkspaces": ["/tmp/work"],
                 "model": "custom-model",
-                "permissions": {"allow": ["command(custom)", "command(git status)"]},
+                "toolPermission": "proceed-in-sandbox",
+                "permissions": {
+                    "allow": [
+                        "command(custom)",
+                        "command(git status)",
+                        "read_file(~/.config/gh)",
+                    ]
+                },
             },
             {
                 "agentMode": "auto",
-                "permissions": {"allow": ["command(git status)", "command(rg)"]},
+                "permissions": {
+                    "allow": [
+                        "command(git status)",
+                        "command(rg)",
+                        "read_url(*)",
+                        "read_file(~/.config/gh)",
+                        "read_file(~/.local)",
+                        "read_file(~//etc/passwd)",
+                        "command(~/ignored)",
+                        "write_file(~)",
+                    ],
+                    "deny": ["write_file(~/.ssh)"],
+                },
             },
+            home=Path("/tmp/fake-home"),
         )
         self.assertEqual(merged_settings["trustedWorkspaces"], ["/tmp/work"])
         self.assertEqual(merged_settings["model"], "custom-model")
+        self.assertNotIn("toolPermission", merged_settings)
         self.assertEqual(merged_settings["agentMode"], "auto")
         self.assertEqual(
             merged_settings["permissions"]["allow"],
-            ["command(custom)", "command(git status)", "command(rg)"],
+            [
+                "command(custom)",
+                "command(git status)",
+                "read_file(/tmp/fake-home/.config/gh)",
+                "command(rg)",
+                "read_url(*)",
+                "read_file(/tmp/fake-home/.local)",
+                "read_file(/tmp/fake-home/etc/passwd)",
+                "command(~/ignored)",
+                "write_file(/tmp/fake-home)",
+            ],
         )
+        self.assertEqual(merged_settings["permissions"]["deny"], ["write_file(/tmp/fake-home/.ssh)"])
+
+        fresh_settings = merge_settings(
+            {"trustedWorkspaces": ["/tmp/work"]},
+            {"agentMode": "auto", "permissions": {"ask": ["read_file(~/.secrets)"]}},
+            home=Path("~"),
+        )
+        self.assertNotIn("~/", fresh_settings["permissions"]["ask"][0])
 
     def test_sync_antigravity_dry_run_and_settings_write(self):
         """Verify dry-run writes nothing and skip-plugins merges settings into target home."""
@@ -108,6 +197,7 @@ class PackagingTests(unittest.TestCase):
             written = json.loads(settings_path.read_text())
             self.assertEqual(written["trustedWorkspaces"], ["/tmp/project"])
             self.assertEqual(written["agentMode"], "auto")
+            self.assertIn(f"read_file({home / '.local/bin'})", written["permissions"]["allow"])
 
 
 class HookTests(unittest.TestCase):
@@ -123,7 +213,13 @@ class HookTests(unittest.TestCase):
 
     @staticmethod
     def run_hook(
-        command: str, cwd: Path, tool: str, args: dict, event: str = "PreToolUse", env: dict | None = None
+        command: str,
+        cwd: Path,
+        tool: str,
+        args: dict,
+        event: str = "PreToolUse",
+        env: dict | None = None,
+        conversation_id: str | None = None,
     ) -> dict:
         """Run a native hook command with an Antigravity tool call on stdin.
 
@@ -134,11 +230,14 @@ class HookTests(unittest.TestCase):
             args (dict): Antigravity tool arguments.
             event (str, optional): Antigravity hook event name.
             env (dict, optional): Extra environment variables for the hook process.
+            conversation_id (str, optional): Antigravity conversation ID for session isolation.
 
         Returns:
             (dict): Parsed hook answer.
         """
         payload = {"hookEventName": event, "cwd": str(cwd), "toolCall": {"name": tool, "args": args}}
+        if conversation_id is not None:
+            payload["conversationId"] = conversation_id
         result = subprocess.run(
             command,
             shell=True,
@@ -151,11 +250,15 @@ class HookTests(unittest.TestCase):
         )
         return json.loads(result.stdout)
 
-    def decisions(self, plugin: str, tool: str, args: dict, env: dict | None = None) -> list[dict]:
+    def decisions(
+        self, plugin: str, tool: str, args: dict, env: dict | None = None, conversation_id: str | None = None
+    ) -> list[dict]:
         """Return the answer of each converted PreToolUse hook group of a bundle that matches a tool call."""
         entries = json.loads((self.base / plugin / "hooks.json").read_text())[plugin]["PreToolUse"]
         return [
-            self.run_hook(entry["hooks"][0]["command"], self.base / plugin, tool, args, env=env)
+            self.run_hook(
+                entry["hooks"][0]["command"], self.base / plugin, tool, args, env=env, conversation_id=conversation_id
+            )
             for entry in entries
             if re.fullmatch(entry["matcher"], tool)
         ]
@@ -165,7 +268,12 @@ class HookTests(unittest.TestCase):
         hooks = json.loads((self.base / "humanize/hooks.json").read_text())
         self.assertEqual(
             [entry["matcher"] for entry in hooks["humanize"]["PreToolUse"]],
-            ["write_file|write_to_file|edit_file|replace_file_content|multi_replace_file_content", "run_command"],
+            [
+                "write_file|write_to_file|edit_file|replace_file_content|multi_replace_file_content|"
+                "(?:mcp__|mcp_|MCP:).*(?:slack_(?:send|schedule|create_canvas|update_canvas)|linear.*save_).*|"
+                "call_mcp_tool",
+                "run_command",
+            ],
         )
         self.assertNotIn("CLAUDE_PLUGIN_ROOT", (self.base / "github-dev/hooks.json").read_text())
         self.assertEqual((self.base / "humanize/hooks/antigravity_hook.py").read_bytes(), HOOK_ADAPTER.read_bytes())
@@ -177,9 +285,49 @@ class HookTests(unittest.TestCase):
         (answer,) = self.decisions("github-dev", "run_command", {"CommandLine": 'git commit -m "fix: tidy"'})
         self.assertEqual(answer["decision"], "deny")
         self.assertIn("verification:", answer["reason"])
+        env = {"CLAUDECODE": "1", "TMPDIR": str(self.base)}
+        self.decisions("github-dev", "run_command", {"CommandLine": "echo github-dev:skill-loaded create-pr"}, env)
         for command in ('git commit -m "fix: tidy" -m "verification: none (docs)"', "gh pr create --title t --body b"):
-            answers = self.decisions("github-dev", "run_command", {"CommandLine": command}, {"CLAUDECODE": "1"})
+            answers = self.decisions("github-dev", "run_command", {"CommandLine": command}, env)
             self.assertEqual([a["decision"] for a in answers], ["allow"], command)
+
+        mcp_calls = (
+            ("mcp_t3-code_tool_call", {"name": "pull_request_create", "arguments": {"title": "t", "body": "b"}}),
+            ("mcp_t3-code_pull_request_create", {"title": "t", "body": "b"}),
+            ("mcp_custom-gh_create_issue", {"title": "Bug", "body": "Details"}),
+            (
+                "call_mcp_tool",
+                {
+                    "ServerName": "t3-code",
+                    "ToolName": "tool_call",
+                    "Arguments": json.dumps({"name": "pull_request_create", "arguments": {"title": "t", "body": "b"}}),
+                },
+            ),
+        )
+        for tool, args in mcp_calls:
+            (answer,) = self.decisions("github-dev", tool, args, env, conversation_id="conv-1")
+            self.assertEqual(answer["decision"], "deny", tool)
+            expected_skill = "create-issue" if "issue" in tool else "create-pr"
+            self.assertIn(expected_skill, answer["reason"], tool)
+        for skill in ("create-pr", "create-issue"):
+            self.decisions(
+                "github-dev",
+                "run_command",
+                {"CommandLine": f"echo github-dev:skill-loaded {skill}"},
+                env,
+                conversation_id="conv-1",
+            )
+        for tool, args in mcp_calls:
+            self.assertEqual(
+                [a["decision"] for a in self.decisions("github-dev", tool, args, env, conversation_id="conv-1")],
+                ["allow"],
+                tool,
+            )
+            self.assertEqual(
+                [a["decision"] for a in self.decisions("github-dev", tool, args, env, conversation_id="conv-2")],
+                ["deny"],
+                tool,
+            )
 
     def test_humanize_checks_writes_edits_and_commands(self):
         """Run the advisory humanize hook on written files, single and multi-chunk edits, and commit messages without blocking them."""
@@ -194,16 +342,50 @@ class HookTests(unittest.TestCase):
                 {"TargetFile": path, "TargetContent": "hello", "ReplacementContent": "we delve into"},
             ),
             (
+                "edit_file",
+                {
+                    "Path": path,
+                    "Edits": [
+                        {"Target": "hello", "Replacement": "hi"},
+                        {"Target": "world", "Replacement": "we delve into"},
+                    ],
+                },
+            ),
+            (
                 "multi_replace_file_content",
                 {"TargetFile": path, "ReplacementChunks": [{"TargetContent": "world", "ReplacementContent": "delve"}]},
             ),
             ("run_command", {"CommandLine": 'git commit -m "fix: delve into it"'}),
+            (
+                "call_mcp_tool",
+                {
+                    "ServerName": "slack",
+                    "ToolName": "slack_send_message",
+                    "Arguments": json.dumps({"message": "We delve into it."}),
+                },
+            ),
+            ("mcp_slack_slack_send_message", {"message": "We delve into it."}),
+            (
+                "call_mcp_tool",
+                {"ServerName": "linear", "ToolName": "save_issue", "Arguments": {"description": f"One{chr(59)} two"}},
+            ),
         ):
             with self.subTest(tool=tool):
                 # The ramtoshiya fork's humanize hook warns instead of blocking, so the call stays allowed.
                 self.assertEqual([a["decision"] for a in self.decisions("humanize", tool, args)], ["allow"])
-        (answer,) = self.decisions("humanize", "write_file", {"Path": path, "Content": "Plain words.\n"})
-        self.assertEqual(answer["decision"], "allow")
+        for tool, args in (
+            ("write_file", {"Path": path, "Content": "Plain words.\n"}),
+            (
+                "call_mcp_tool",
+                {
+                    "ServerName": "t3-code",
+                    "ToolName": "tool_call",
+                    "Arguments": json.dumps({"message": f"One{chr(59)} two"}),
+                },
+            ),
+        ):
+            with self.subTest(tool=tool):
+                self.assertEqual([a["decision"] for a in self.decisions("humanize", tool, args)], ["allow"])
 
     def test_adapter_maps_exit_codes_and_events(self):
         """Let a deny win, turn exit 2 into a deny and other failures into an allow, and answer PostToolUse with {}."""

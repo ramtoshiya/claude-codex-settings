@@ -13,11 +13,11 @@ trailers, hook integrity, and attribution rules without interactive confirmation
 
 ## Process
 
-**First, when `/simplify` is available in this client, run `/simplify` on the staged diff (docs-only commits included) as four parallel review agents and apply improvements before committing. On standalone skill installs without `/simplify`, do a brief inline cleanup pass over the staged diff.**
+**First, when `/simplify` is available in this client, run `/simplify` on the staged diff (docs-only commits included) as four parallel review agents and apply improvements before committing. Keep its fixed and skipped findings for the PR's Verification line. On standalone skill installs without `/simplify`, do a brief inline cleanup pass over the staged diff.**
 
 1. **Preferred execution**
    - Only when the custom `github-dev:commit-creator` agent is registered (Claude Code plugin installs), delegate to it with any extra context.
-   - In all other clients (Codex CLI, Antigravity CLI, Cursor, T3 Code, or standalone skill installs), follow steps 2 to 5 directly.
+   - In all other clients (Codex CLI, Antigravity CLI, Grok Build, T3 Code, or standalone skill installs), follow steps 2 to 5 directly.
 
 2. **Analyze staged changes only**
    - List staged files: `git diff --cached --name-only`
@@ -34,7 +34,7 @@ trailers, hook integrity, and attribution rules without interactive confirmation
 
 4. **Require a `verification:` trailer**
    - After a blank line at the end of the commit message, include one lowercase `verification:` line.
-   - State the actual checks run against this staged state and their observed results, plus any material limitation or skipped scope.
+   - Name the check that exercised the staged change, its observed result, and any material limit. For a parser-only fix, a focused CLI check can show more than a successful app launch. [CodexBar contributor guide](https://github.com/steipete/CodexBar/blob/a26ca57b518667a659d69524c473af2735069612/AGENTS.md#agent-notes)
    - If nothing runnable applied, write `verification: none (<reason>)`. Never put future test plans in the trailer.
 
 5. **Commit cleanly**
@@ -46,7 +46,7 @@ trailers, hook integrity, and attribution rules without interactive confirmation
 ```text
 fix(web): stop duplicate jobs on save
 
-verification: save regression test passed 20 consecutive runs
+verification: 20 repeated Save clicks produced one job each time
 ```
 
 ```text

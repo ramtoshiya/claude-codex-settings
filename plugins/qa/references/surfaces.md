@@ -2,7 +2,7 @@
 
 | Surface      | Outcome to observe                                                                                                                           | Execution                                                                                                     |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Website      | Visible result, route, persistence, mobile and localized flows                                                                               | Real Chrome and HTTP                                                                                          |
+| Website      | Visible result, route, persistence, mobile and localized flows                                                                               | Chromium, Playwright WebKit and HTTP                                                                                          |
 | Touch        | Gesture outcome while the finger is down, after release, and page scroll                                                                     | Real touch points on an emulated phone                                                                        |
 | Voice        | Provider transcript of a spoken clip, audible reply, quiet silence, closed session                                                           | Scripted microphone, output meter and provider API, see [voice](voice.md)                                     |
 | Onboarding   | Each step's saved state, resume after reload, return after sign-in, first real outcome                                                       | Fresh account and empty browser storage                                                                       |
@@ -21,6 +21,19 @@
 | AI output    | Non-empty result for input that has one, and empty, refused and failed answers each in their own state, never complete with zero items       | Real model call on fixed input                                                                                |
 
 Visual evidence must show the changed element. Scroll its actual container into view or render tall enough to include it, then inspect the image. A fixed-size screenshot of the top of a settings form does not verify a changed row below the fold.
+
+When a view follows a linked record after a rename or merge, use different values for the original label and the current name. Perform the mutation and reload. For an imported catalog item that retains its source label, check the stored value, resolved ID, visible link and export:
+
+```js
+assert.equal(source.label, "WH-02")
+assert.equal(resolved.id, survivor.id)
+await row.getByRole("link", { name: "West depot", exact: true }).waitFor()
+assert.equal(exportedRow.location, "West depot")
+```
+
+For a record-scoped panel, give two records different saved text. Check an empty record with the other record’s history present, then send from the first and hold its response while opening the second. Release the response and verify the visible text, draft, error state and saved record IDs. Reopen the first record to check that its own reply survived. Use the same account for both fixtures to catch selection bugs that account isolation tests miss.
+
+Exercise long labels inside their actual control on desktop and phone. A page can fit the viewport while text spills over the next row. Use `qa.assertLabelFitsHeight(control, labelSelector)` for a bounded trigger, check its neighboring actions remain reachable and open the menu to verify the full option name. Calibrate with a wrapping label and the intended clipped or multiline layout.
 
 For remote MCP, run OAuth discovery and negative checks, then use a disposable grant for the server contract and real tool calls. Assert structured results tied to a known fixture, verify icon image URLs resolve without falling back to an HTML shell, and check retired paths return 404 cleanly. Use a separate grant for rotation, replay and revocation cases. Open the connector in each supported host to verify consent, displayed account, view rendering and a real interactive action. The HTTP checks in the [runner](runner.md#remote-mcp) can identify failures before the host journey, and the `compliance` plugin covers OAuth/OWASP transport headers, secrets, and Limited Use privacy checks (`casa-audit`).
 
@@ -56,6 +69,8 @@ Keep missing integrations blocked until scripts exist. Do not create fake Androi
 
 A provider can accept a connection and refuse the session a moment later, for example on quota, so a connection proves nothing until real output arrives. Cover refusal, a close in the middle of a stream and quota after accept with fault fixtures, and assert the bound: one outage gives one user-facing error and a fixed number of retries, not a log or file per attempt.
 
+For shared provider quotas, count calls at the provider fixture. Return a 429 with a known retry delay, then add work under the same quota. Assert zero further calls until expiry and successful completion afterward. If a record can change in flight, edit it before returning the 429 and verify the retry processes the new revision.
+
 For anonymous public pages and background widgets, assert request budgets with `qa.assertRequestBudget(page, { forbidden, max }, run)` so guest visits issue zero calls to `/user/profile`, `/support/identity`, or session-polling endpoints. On streaming 404 or expired-session fault fixtures, bound retries (such as `<= 2` attempts) with `qa.assertRequestBudget` and surface a single recovery prompt instead of an unbounded retry storm. For web OAuth redirect flows, run `qa.checkOAuthRedirect({ startUrl, callbackUrl, origin, locales })` to verify PKCE `S256`, `SameSite=Lax`, `HttpOnly`, `Max-Age >= 600`, `Cache-Control: no-store`, open-redirect rejection, and `3xx` recovery back to `<origin>` with cleared state cookies and zero session cookies on missing state, mismatched state, and `error=access_denied` cancellation.
 
 Live acceptance gates name the platform behavior they rely on, such as which browser API a provider page calls, and check it first. When it breaks, fail with that assumption named, so a platform change is not read as a product regression.
@@ -63,3 +78,26 @@ Live acceptance gates name the platform behavior they rely on, such as which bro
 For a provider regression, compare the same browser and cookies with and without restored origin databases before assuming bot detection or changing browser identity. Verify actual media frames after the repair. A successful DRM capability call alone does not prove playback.
 
 Record the actual package, revisions and hashed account/profile/device context so identity changes are not mistaken for deployment regressions. Use network/media metadata when screen capture affects protected playback.
+
+## Model decisions that skip user content
+
+Build a pair that differs in one place. For a transcript filter, start with an unusable transcript and restore one clear exchange in a copy. If the filter processes windows, put the exchange across a window boundary. In a bounded live check, import both through the configured provider and check the saved state. A filter that promises to preserve useful content should skip the first transcript and keep the second.
+
+Record the reviewer’s keep or skip decision separately from the reason. A test recording can deserve a skip even when its caption language is correct. Keep review labels out of model inputs. With the prompt fixed, have a reviewer label fresh examples from both the flagged and kept groups. Report valid items skipped and unusable items kept. A repeat run measures agreement with the earlier run.
+
+## Scrolling and sticky controls
+
+A page can fit horizontally while an inner pane grows past its parent and hides the last action. Use enough items to overflow after a real interaction. Bring the center of the pane into view with user input. Pick small endpoint controls inside the pane and a persistent control outside it. Check the layout before clicking, focusing, setting `scrollTop` or using `scrollIntoView`, which can move an otherwise unreachable control.
+
+```js
+for (const [width, height] of [[1280, 720], [390, 664], [844, 390]]) {
+  await page.setViewportSize({width, height})
+  await qa.assertScrollReachable(page, {
+    scroller: '#history', first: '#oldest', last: '#newest', pinned: '#reply'
+  })
+}
+```
+
+Run the same isolated journey twice with `project-qa run --filter history.scroll --browser chromium` and `--browser webkit`. Inspect the engine in each report. Use a fresh fixture for each run when the journey writes data. Check a touch swipe separately in Chromium and repeat device-specific keyboard or momentum issues on the affected device. After enlarging a window with an open phone sheet, type into the composer to catch a leftover inert background.
+
+For sign-in, check the first successful callback response with `qa.assertDirectRedirect` when the product promises a direct return. Verify the active session and the selected view after reload. A provider can serve an error page with HTTP 200. Check the actual consent or sign-in screen separately from the app’s redirect contract.

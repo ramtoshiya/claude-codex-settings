@@ -87,6 +87,11 @@ def _extract_image_target(match: re.Match[str]) -> str:
     return (match.group(1) or match.group(2) or match.group(3) or "").strip()
 
 
+def image_targets(text: str) -> list[str]:
+    """Read Markdown and HTML image destinations from a body."""
+    return [_extract_image_target(match) for match in _IMAGE_TARGET.finditer(text)]
+
+
 @dataclass
 class GhAction:
     """Normalized representation of one PR or issue write operation."""
@@ -102,6 +107,11 @@ class GhAction:
     body_dir: str | None = field(default=None, repr=False)
     _attached_direct: set[str] | None = field(default=None, init=False, repr=False)
     _attached_real: set[str] | None = field(default=None, init=False, repr=False)
+
+    @property
+    def has_text(self) -> bool:
+        """Return True when the action sets a title or body."""
+        return bool(self.title) or self.body is not None
 
     def _ensure_attach_cache(self) -> tuple[set[str], set[str]]:
         """Build cached normalized and symlink-resolved attach sets lazily."""
@@ -160,11 +170,10 @@ class GhAction:
 
         return any(os.path.realpath(p) in with_real for p in probe_paths)
 
-    def unattached_local_images(self, visible_body: str) -> list[str]:
+    def unattached_local_images(self, targets: list[str]) -> list[str]:
         """Return local image references in the PR body not backed by --attach."""
         missing: list[str] = []
-        for m in _IMAGE_TARGET.finditer(visible_body):
-            target = _extract_image_target(m)
+        for target in targets:
             if not target or target.startswith(("http://", "https://", "data:")):
                 continue
             if not self.matches_attach(target):
@@ -263,8 +272,8 @@ def _split_long_flag(arg: str) -> tuple[str, str | None]:
     return arg, None
 
 
-def _parse_cli_flags(entry: dict, kind: str, verb: str, rest: list[str]) -> GhAction:
-    """Parse gh pr/issue flags respecting subcommand option specs and clustered short flags."""
+def _parse_cli_flags(entry: dict, kind: str, verb: str, rest: list[str]) -> GhAction | None:
+    """Parse gh pr/issue flags respecting subcommand option specs and clustered short flags, or None for help."""
     from commit_message import expand_heredocs, join_dir, read_input_source
 
     title = ""
@@ -314,6 +323,8 @@ def _parse_cli_flags(entry: dict, kind: str, verb: str, rest: list[str]) -> GhAc
                 val = eq_val if eq_val is not None else (rest[i + 1] if i + 1 < len(rest) else "")
                 apply_flag(flag, val)
                 i += 1 if eq_val is not None else 2
+            elif flag == "--help":
+                return None
             else:
                 i += 1
             continue
@@ -322,6 +333,8 @@ def _parse_cli_flags(entry: dict, kind: str, verb: str, rest: list[str]) -> GhAc
             chars = arg[1:]
             step = 1
             for idx, ch in enumerate(chars):
+                if ch == "h":
+                    return None
                 if ch in short_value_chars:
                     remainder = chars[idx + 1 :]
                     if remainder:
@@ -444,9 +457,23 @@ def _mcp_body(args: dict, verb: str) -> str | None:
     return "\n\n".join(parts) if parts else None
 
 
+_MCP_SUFFIXES = tuple(sorted((*_MCP_TOOL_SPECS, "tool_call"), key=len, reverse=True))
+
+
 def is_mcp_tool(tool_name: str) -> bool:
-    """Return True for Claude/Codex mcp__* tools and Cursor MCP:* tools."""
-    return tool_name.startswith(("mcp__", "MCP:"))
+    """Return True for Claude/Codex mcp__* tools, Antigravity mcp_* tools, and Cursor MCP:* tools."""
+    return tool_name.startswith(("mcp_", "MCP:"))
+
+
+def _strip_mcp_prefix(name: str) -> str:
+    """Resolve an MCP tool name to its known spec key regardless of server prefix."""
+    lower = name.lower()
+    if lower in _MCP_SUFFIXES:
+        return lower
+    for spec in _MCP_SUFFIXES:
+        if lower.endswith(f"_{spec}"):
+            return spec
+    return lower
 
 
 def _mcp_actions(data: dict) -> list[GhAction]:
@@ -457,13 +484,11 @@ def _mcp_actions(data: dict) -> list[GhAction]:
     tool_input = data.get("tool_input") or {}
     cwd = data.get("cwd") or "."
 
-    if tool_name.startswith("MCP:"):
-        inner_name = tool_name[4:]
-    else:
-        inner_name = tool_name.rsplit("__", 1)[-1]
+    inner_name = tool_name.rsplit("__", 1)[-1] if tool_name.startswith("mcp__") else tool_name[4:]
 
-    if inner_name == "tool_call" and isinstance(tool_input.get("name"), str):
-        inner_name = tool_input["name"]
+    lower = _strip_mcp_prefix(inner_name)
+    if lower == "tool_call" and isinstance(tool_input.get("name"), str):
+        lower = _strip_mcp_prefix(tool_input["name"])
         raw_args = tool_input.get("arguments") or {}
         if isinstance(raw_args, str):
             try:
@@ -476,11 +501,6 @@ def _mcp_actions(data: dict) -> list[GhAction]:
         args = tool_input
     if not isinstance(args, dict):
         return []
-
-    lower = inner_name.lower()
-    for prefix in ("t3_code_", "github_"):
-        if lower.startswith(prefix):
-            lower = lower.removeprefix(prefix)
 
     spec = _MCP_TOOL_SPECS.get(lower)
     if spec is None:
@@ -513,9 +533,10 @@ def gh_actions_from_commands(entries: list[dict]) -> list[GhAction]:
         if (
             len(args) >= 2
             and args[0] in ("pr", "issue")
-            and args[1] in ("create", "edit", "comment", "review", "merge", "close")
+            and args[1] in ("create", "new", "edit", "comment", "review", "merge", "close")
+            and (action := _parse_cli_flags(entry, args[0], "create" if args[1] == "new" else args[1], args[2:]))
         ):
-            actions.append(_parse_cli_flags(entry, args[0], args[1], args[2:]))
+            actions.append(action)
         elif args[:1] == ["api"]:
             api_action = _parse_api_flags(entry, args[1:])
             if api_action:

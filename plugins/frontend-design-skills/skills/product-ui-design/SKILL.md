@@ -1,80 +1,102 @@
 ---
 name: product-ui-design
-description: This skill should be used when the user asks to "polish the UI", "improve product UX", "design app controls", "reduce friction", or "create design rules". Design usable, distinctive product interfaces for new or existing apps.
+description: This skill should be used when the user asks to "polish the UI", "improve product UX", "design app controls", "reduce friction", "review my UI", "check accessibility", "audit design", or "create design rules". Design and review usable, distinctive product interfaces for new or existing apps.
 ---
 
 # Product UI design
 
-Use this skill for product flows, screens and controls, including products without a design system. Use writing guidance for interface copy and frontend testing guidance for browser execution when available. For new visual concepts or substantial art direction, use the OpenAI or Anthropic frontend design skill while preserving the product workflow and approved identity.
+## Start with the journey
 
-## Understand the job before choosing the treatment
+Walk the shortest real path from the user's starting point to their intended result. Include Back, interruptions and a failed attempt. For each visible control, finish the sentence "The user needs to choose this when…". Delete controls for work the app can already do during connection, save or sync. Reuse the existing action and keep its feedback. Keep consequential choices visible. See [account controls and background work](references/control-examples.md#account-identity-and-action).
 
-Inspect the actual product, related screens, components, assets and design rules. Identify the user's goal, the next meaningful action, the decisions required and where the flow loses context. For a new product, derive these from the brief and real content. Ask only for decisions that accessible evidence cannot resolve.
+Carry the user's place, selection and draft through sign-in, navigation and retries. Retry the failed operation in place. A second attempt should pick up where the first stopped. See [resume after sign-in](references/control-examples.md#resume-after-sign-in) and [save and retry](references/control-examples.md#save-and-retry).
 
-Make the next action apparent through placement, hierarchy and plain labels. Remove unnecessary steps and repeated explanations. Preserve selections, drafts and the originating destination through sign-in, connection, retries and navigation. Keep destructive actions deliberate and recovery beside the failed action. Do not hide useful actions merely to make a screenshot cleaner.
+## Choose the smallest surface that fits
 
-Separate small preferences from ongoing work. Connecting several accounts, switching between them and browsing their content may belong in a product workspace alongside related work. Settings should not become that workflow by accident. A single optional connection does not automatically need its own primary navigation item.
+| When someone needs to…            | Give them…                                                                                                                                                                                                                                            |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Change one preference             | A labeled control beside its current value. Wrap the row when space runs out. [Compact preferences](references/control-examples.md#compact-preferences-and-collection-entry-points)                                                                   |
+| Work through a growing collection | A dedicated list with search and row actions. Keep query, scroll and focus on return. Use a settings entry point for occasional management and a workspace for frequent work. [Scrollable manager](references/control-examples.md#scrollable-manager) |
+| Distinguish similar items         | The field that tells them apart beside the label. Offer more detail on hover and keyboard focus when helpful, with a separate touch target. [Bulk selection](references/control-examples.md#bulk-selection)                                           |
+| Act on several items              | Align Select all with its rows and show partial selection. Put choices that affect the outcome beside the final action. Keep both reachable on a phone. [Bulk selection](references/control-examples.md#bulk-selection)                               |
+| Scan results or activity          | Show the matching passage, connection or change. Group by the date used for ordering. Keep an item's other dates with that item. [Result with evidence](references/control-examples.md#result-with-evidence)                                          |
+| Recognize or compare content      | Show a representative sample where the decision happens. Give it a direct path to the underlying item. [Linked previews](references/control-examples.md#linked-previews)                                                                              |
 
-## Create or improve product design rules
+Let independent setup actions run in any order. Sequence steps when one actually needs the outcome of another. Open occasional creation forms from the surface where the result belongs. Use the provider or OS flow for required consent, then resume the interrupted task. Defer updates that need a restart while work is active.
 
-Read existing rules before changing a screen. Preserve approved identity unless the user asks to change it. If rules are missing or weak, derive a coherent system from the audience, task, assets and useful references. Show the direction through rendered UI, then fold accepted choices and user corrections into the existing design document. Replace stale or contradictory rules instead of appending a history of rejected treatments. Create a design document only when requested or required by project guidance.
+## Avoid AI-slop templates and ship tasteful visuals
 
-Define the choices future screens need: brand assets and tone, font roles and type scale, color roles and supported themes, spacing and density, control sizes, radii and elevation, icon family, content hierarchy and responsive behavior. Explain why distinguishing choices fit the product. Keep rules aligned with actual tokens and components. Separate established decisions from proposals and unverified behavior.
+Reject generic SaaS page patterns:
 
-Different products should retain different identities. A media catalog can prioritize imagery, an evaluation workspace can prioritize comparable evidence, and a live presentation can use louder visuals than its setup forms. Do not export one product's palette, font or ban on a visual treatment as a universal rule.
+- **No left accent bars on cards, callouts, modals, or buttons**: skip thick or colored `border-left` / `border-inline-start` stripes, vertical edge bars, and inset left-edge shadows — especially paired with `border-radius`, which bends the stroke into a curved crescent mark. Use a uniform `1px` subtly tinted border with a quiet surface and a leading icon or concise title, or a hairline top divider for standalone notes. Reserve neutral left rules for standard prose `<blockquote>` elements and `1px` structural pane/TOC dividers. See [alerts and callouts](references/control-examples.md#bad-vs-good-alerts-callouts-and-status-blocks).
+- **Use labels that orient people**. Remove generic stat strips and decorative labels such as `PRODUCT · TAGLINE` or `01 // OVERVIEW` above headings. Keep step numbers for actual sequences. Give an entry page a concise outcome headline, one primary action and a real component or sample.
+- **Group related content with spacing and type**. Use a divider if the boundary still needs emphasis. Give content its own card when it needs a distinct interaction or comparison surface.
+- **Logo-rich integration views**: embed verified official SVGs wherever integrations, OAuth providers, AI clients or comparison rows appear. Preserve each brand's real multicolor artwork (fills and gradients) instead of flat monochrome approximations, and verify current product names before rendering client lists (no dead or rebranded names).
+- **Stick to brand palette in charts and share cards**: render comparison bars and Open Graph previews in the product's actual accent color rather than unrelated default chart colors, use linear scales where magnitude is the point, and check OG previews at 360 px phone scale so every mark and subtitle stays legible.
+- **Keep published library bundles isolated**: when using HeroUI v3 or Tailwind v4 for a landing page or docs site in a repo that also publishes a lightweight UI package, keep the framework inside `devDependencies` only and exclude landing sources from the published package entrypoint.
 
-## Choose surfaces for the amount of work
+## Use the product's visual language
 
-Choose rows, lists, tables, panels or open space according to the content. Group related preferences into one coherent divided list rather than a card for every small choice. Put the label and a useful hint beside a natural-width control. A three-option choice rarely needs to span the page. At narrow widths, wrap the control below its label without truncating choices or forcing horizontal scrolling.
+Read the existing design document and inspect shipping screens, assets and controls. For a new product, work from the audience, task and representative content. Choose hierarchy, type, spacing, color roles, icons and density together. When a change is accepted, update the existing design rules and their token or component references. Keep product-specific placements and brand choices there.
 
-A preference that manages a growing collection can show a count and a Manage action. Open a bounded manager with search, identifying metadata and row actions instead of rendering the entire collection inside Settings. Keep search and actions reachable while the list scrolls. Preserve the query, scroll and useful focus after a mutation, and show loading, empty, pending and failure states where they belong.
+Place frequent actions where people use them and keep related controls aligned as the layout wraps. Do not repeat an active navigation tab label as a visible `H1` below the tab bar: promote live page context into `H1`, or keep a visually hidden `sr-only` `H1` for landmark structure. Keep peer toolbar controls at a uniform height and spacing from the product's token scale, using tooltip- and `aria-label`-named icon actions, compact accessible count triggers with intact focus rings, clean narrow-screen grouping, and no empty action wrappers in read-only states.
 
-Keep infrequent creation forms from occupying the main reading or browsing surface. A visible Create action can open a focused dialog, popover or dedicated page according to the form's length and complexity. An icon-only launcher needs an accessible name. Keep the chosen account and draft through failure, and make the effect of submission clear, including whether it changes an external service or sends invitations.
+When a text input or composer offers dictation, attachment (`+`, paperclip), mode, or inline send actions, dock them on the trailing edge or an inset bottom bar inside one bordered container instead of floating controls outside or nesting borders. Scope the outer focus ring on multi-button composers with `:has(:is(input, textarea):focus)` so inner buttons keep their own focus rings, and leave the field borderless.
 
-Put independent setup actions side by side as natural-width buttons with real integration marks, wrapping on phones. Use an ordered list only when each step depends on the preceding one. Do not add a web sign-in step when the desktop app already guides its own sign-in. Keep row actions explicitly left aligned (`justify-start text-left`) and primary labels untruncated. Avoid a stretched 2+1 arrangement for independent actions. Pair empty-state onboarding with a real theme-aware product preview when one exists. Spend visual emphasis on the next meaningful action instead of adding decoration to every section.
+Use verified integration marks and a readable account identifier when people must choose among connections. See [bad vs good control examples](references/control-examples.md) for embedded input and composer actions, view headings, responsive toolbars, accent count triggers, OTP slots, OAuth consent, brand-colored bar comparisons, mobile tab strips and account rows.
 
-## Keep copy useful
+Reuse the platform's shared controls and theme tokens. Check the actual font, focus ring, control boundary, checkbox tick and mixed mark at their rendered size in each supported theme. Check ordinary text at 4.5:1 and essential control boundaries at 3:1 against adjacent colors. Give status a signal beyond color.
 
-Remove hints, captions and tooltips that restate a visible label, title or action. Beside Generate report, keep No reports yet and drop Generate your first report. In an empty pane, Select an item is enough without explaining the editor it opens. Remove operating instructions such as Click to edit when the control already makes the action clear. Use browser-neutral wording when several browsers are supported.
+## UI engineering hygiene
 
-Keep text that adds a decision: real status, a failure reason with a recovery action, a non-obvious destructive or external consequence, or a disclosure about data access, retention or sharing. Keep each fact once at the relevant decision. Delete feature explainers and internal mechanics the user cannot act on. Check the actual state and neighboring controls before cutting text. A missing snapshot must not become No changes, and a hidden placeholder cannot replace necessary recovery guidance.
+- Use `font-variant-numeric: tabular-nums` for numbers, metrics, and comparison columns, and `text-wrap: balance` or `text-pretty` on headings.
+- Give truncating flex children `min-w-0` so long emails or labels never push row actions off screen.
+- Never block paste (`onPaste` with `preventDefault`) on inputs such as OTP codes, API tokens, or emails, and set `spellCheck={false}` on emails, codes, and usernames.
+- Animate only `transform` and `opacity`, and list explicit transition properties instead of `transition: all`.
+- Set `color-scheme: dark` on `<html>` for dark themes so scrollbars and native controls match the dark surface.
+- Set `overscroll-behavior: contain` inside modals, drawers, and sheets, and `touch-action: manipulation` on buttons and interactive controls.
+- Mark decorative SVGs `aria-hidden="true"`, set explicit `width` and `height` on `<img>` elements to prevent layout shift, and wrap brand names, identifiers, and code tokens with `translate="no"`.
+- Format dates and numbers with `Intl.DateTimeFormat` and `Intl.NumberFormat` and guard hydration-sensitive client state so SSR and hydrated markup match.
 
-## Show value on landing pages and keep docs findable
+## Make the next action clear
 
-A consumer landing page shows the product doing its job before asking for an account. Lead with the reader's goal, then a real product example. Offer one primary action that leads to the real artifact, such as the app download, the store listing or the working app, and keep every other action visibly secondary. When sign-in is secondary, a header action can open the account choices. Keep the account flow that fits the product.
+Use a label that describes the result. Keep copy that identifies an item, explains a consequence or helps someone recover. Remove hints and tooltips that merely repeat the control. Distinguish empty, loading, saving, failed and completed states. Disable a temporarily unavailable action in place. Hide actions outside the user’s role unless a visible path to access helps them. Use the writing-guidelines skill for interface and product-page copy.
 
-Use the shipping components and sample content to demonstrate what the product does. When motion helps explain a behavior, use a short original example and give it a still frame with the same meaning under `prefers-reduced-motion`. Size and place art on purpose so no container crops it at any supported width.
+Show a status badge when the state can affect a decision or next action. Remove badges for states that always hold on the page. Use motion to explain a transition, preserve orientation or show work in progress. Keep the same information available with reduced motion. Place specialist documentation where its audience can find it. For a new visual direction, consult anthropic-frontend-design or openai-frontend-design.
 
-For a general audience, a single Docs link can lead to specialist pages such as API and self-hosting guides. Offer direct access when those guides are a primary task. Organize the docs navigation by distinct user tasks. The `writing-guidelines` product pages reference owns landing and docs wording, including proof claims, action labels, quoted settings labels, screenshots and canonical instructions.
+## Verify the journey
 
-## Let native setup and updates do the work
+Exercise the primary action, its failure and recovery with keyboard, pointer and touch where supported. Try an empty view and a realistically crowded one with long labels. Check focus after dismissal, the selected item after Back, and access to the final action while the list scrolls. Use `frontend-testing-debugging` for desktop, `390 px` and `320 px` mobile, light/dark PNG, and `360 px` OG verification and show actual captures with representative data. Label recreations and state what remains unverified.
 
-For OS permissions, prefer the native prompt when it already lists the app and only a switch is needed. When the user must add the app to a System Settings list, dock a guide beside that window with an animated pointer and a draggable app row. Never put System Settings steps into page text.
+## Static UI-slop audit
 
-Download app updates silently. Relaunch automatically only while idle and in the background. Offer one quiet Restart to Update action in the menu bar, app menu and About, disabled during active work such as a call or recording. Never show the updater's own dialog.
+Run the zero-dependency static auditor before visual QA to catch left accent bars, curved left borders, and common AI-slop markup/CSS patterns across React, Astro, HTML, CSS, SwiftUI, and SVG files:
 
-## Make controls belong to the product
+```sh
+node scripts/audit-ui-slop.mjs <dir-or-file...> [--json] [--rule <id[,id...]>] [--include-tests] [--help]
+```
 
-Use the product's font and control hierarchy deliberately rather than accepting the component library's default treatment. Choose label size, weight, line height and spacing for the role. Check that the intended font actually loads. Align labels, icons and action columns, and choose comfortable density instead of enlarging controls to fill space.
+- Node 18.3+ with no dependencies. Skips `node_modules`, `.next`, `dist`, `build`, `DerivedData`, minified assets, and test files by default (`--include-tests` scans tests too).
+- Comments are masked before matching, so commented-out code never triggers findings. Add `ui-slop-ignore` (or `ui-slop-ignore <rule-id>`) in a comment on the finding's line or the preceding line when an exception is intentional.
+- Exit code `1` means findings were printed, `0` means clean, `2` means a usage error.
 
-Choose fills, borders and corner radii by role. Pills and accent-colored labels can be appropriate, but should not become the default for every action. Check the actual foreground against its surface, especially pale fills in light mode. Use a restrained secondary treatment and a clear committing action consistent with the product's own hierarchy. Do not add a generic AI sparkle to an otherwise clear action label as decoration.
+### Rules
 
-Unless the product already settles where page actions live, keep them in one row level with the page title: text actions in order of use, then icon-only buttons, with settings last and one click away, never inside an info or details panel. Panel-opening actions such as details and settings can be icon-only squares. Hide controls the viewer lacks permission to use, and disable those temporarily unavailable. On phones let text actions fill rows and keep the icon buttons together at the end.
+| Rule                    | Level        | Flags                                                                                                                                                                                                | Kept off when                                                                          | Simplified replacement                                                           |
+| ----------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `rounded-accent-border` | fix          | `border-radius` + thick/colored left border (or `>= 3px` top accent border)                                                                                                                          | `border-left: 0`, split buttons (`0 999px 999px 0`), CSS triangles                     | Uniform `1px` tinted border + quiet surface tint + leading icon                  |
+| `left-accent-bar`       | fix / review | Flat colored/thick left borders, `::before`/`::after` vertical bars, `inset [2-8]px 0` shadows, left gradient stripes, empty thin bars, SwiftUI leading bars, email `<td>` bars, thin SVG edge rects | Neutral `blockquote` (`<= 3px`), `1px` dividers, nav/TOC active rails (`aria-current`) | Hairline top divider (`border-t`), uniform `1px` inset box, or indentation alone |
+| `pulsing-kicker-badge`   | review       | Tiny `animate-ping`/`animate-pulse` badge dots and styled uppercase eyebrows like `A · B` or `01 // OVERVIEW`                                                                                        | Static status indicators, plain section subheadings                                    | Steady indicator dot, real level meter, or direct headline                       |
+| `gradient-text`         | review       | `background-clip: text` with gradients, `bg-clip-text text-transparent`                                                                                                                              | Solid foreground ink                                                                   | High-contrast solid foreground color                                             |
+| `ambient-gradient-blob` | review       | `blur-3xl` / `blur(>=48px)` decorative positioned orbs                                                                                                                                               | Subtle surface tokens                                                                  | Clean whitespace and surface contrast                                            |
+| `heavy-glass-panel`     | review       | Static `backdrop-blur-xl..3xl` (`>= 16px`) or `bg-white/5..15` rounded cards                                                                                                                         | Sticky/fixed headers, nav bars, modal scrims                                           | Solid or subtly elevated surface token                                           |
+| `neon-glow-shadow`      | review       | Intense (`>= 0.25` alpha or multi-layer) colored `0 0 >=20px` outer glows                                                                                                                            | Neutral shadows, focus rings (`0 0 0 Npx`), low-opacity (`< 0.25`) card highlights     | Crisp `1px` accent border and subtle neutral shadow                              |
+| `emoji-as-ui-icon`       | review       | Raw decorative emoji in headings, controls and badges, or before a text label in a `<nav>` link                                                                                                   | Body prose and navigation labels containing emoji as content                            | SVG or SF Symbol icon with `aria-hidden="true"` or plain text                    |
+| `hover-scale-card`      | review       | `hover:scale-105`/`110` or `:hover { transform: scale(>=1.04) }` on cards                                                                                                                            | `<img>`, `<svg>`, icons, avatars, `active:scale-*`                                     | Subtle border or background color transition                                     |
+| `transition-all`        | fix          | `transition: all`, `transition-property: all`, Tailwind `transition-all`                                                                                                                             | Explicit transition properties (`transition-colors`, etc.)                             | Explicit property list (`background-color, border-color, transform`)             |
 
-Text and fields must be readable in every supported theme. Check text contrast, field boundaries, placeholders, focus and disabled states against their actual backgrounds. Target WCAG AA contrast, including 4.5:1 for ordinary text and 3:1 for large text and essential control boundaries. Do not use color as the only signal. Keep visible labels, keyboard access and touch targets usable. Use at least 16px editable input text on phones to avoid automatic zoom where applicable.
+### Acting on findings
 
-## Use accurate icons and integration assets
-
-Prefer a recognizable icon or real integration logo when it reduces reading or helps recognition. Keep concise visible text when a symbol would be ambiguous. Icon-only actions need an accessible name and an understandable discovery path. Check a new or changed glyph at its rendered size beside its neighbors, so a settings cog never reads as a sun or brightness control.
-
-Search existing assets and components first. Use verified brand assets or a maintained brand asset library. Never replace a real logo with a typed initial, emoji or approximate drawing. Preserve its proportions and recognizable colors, using official theme variants where needed. Decorative logos should not duplicate accessible labels. Keep the product icon family consistent in size, stroke weight and optical alignment. An action rarely needs both an action icon and a provider mark unless each adds useful meaning.
-
-Read [control examples](references/control-examples.md) when implementing preference rows, collection managers, form actions or account controls. They illustrate composition with HeroUI v3, not a required dependency, palette or universal visual style. Check the project's installed APIs before adapting them.
-
-## Render, inspect and show
-
-Inspect and show the affected interface at desktop and mobile widths and in every supported theme. Use representative real content or clearly identified fixtures. Check the scale the workflow can reach: empty, one item and a realistic larger collection, such as 40 or more entries, with long values and multiple accounts where relevant. These are coverage examples, not fixed limits. Do not add a theme the product does not support just to fill a comparison.
-
-Prefer screenshots of the actual implementation at matching states and viewports. If a recreation is necessary, label it clearly, use the real assets and styling, and state what remains unverified. Never substitute an approximate preview for acceptance of the running UI. Display evidence inline using the host's supported visual tools, rather than handing back file paths alone.
-
-Exercise the main interaction and inspect the result after it changes. Check hierarchy, density, contrast, focus, clipping, wrapping, scrolling and mobile reachability. Verify that a larger collection does not push unrelated settings out of reach and that recovery retains the user's work. Reuse existing test and QA owners for observable behavior rather than testing CSS classes or copying implementation inventories. A passing build or small fixture does not prove usable composition. Report specific remaining limitations without claiming uninspected views passed. For landing pages and docs, also run the landing and docs checks in `frontend-testing-debugging`.
+1. Apply `fix` findings using the emitted replacement snippet and your app's theme tokens (`border`, `surface`, `muted`, `accent`).
+2. For `review` findings, inspect the surrounding component (`Needs human context: ...`) and either simplify or mark intentional exceptions with `ui-slop-ignore <rule-id>`.
+3. Re-run `node scripts/audit-ui-slop.mjs` and inspect light/dark desktop and `390 px` mobile renders with `frontend-testing-debugging`.

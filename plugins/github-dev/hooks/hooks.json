@@ -1,9 +1,9 @@
 {
-  "description": "Git workflow guards: block AI attribution, unverified or invalid commit headers, missing UI visual proof, and secret or path leaks",
+  "description": "Git workflow guards: block AI attribution, unverified or invalid commit headers, missing UI visual proof, secret or path leaks, and PR or issue writes made without their github-dev skill",
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|Shell",
+        "matcher": "^(?:Bash|Shell)$|(?:mcp__|MCP:).*(?:(?:create|update|edit|comment|review|respond|write).*?(?:pull_request|issue|pending_review)|(?:pull_request|issue|pending_review).*?(?:create|update|edit|comment|review|respond|write)|tool_call)",
         "hooks": [
           {
             "type": "command",
@@ -20,23 +20,10 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/block_pr_body_leaks.py\""
-          }
-        ]
-      },
-      {
-        "matcher": "(?:mcp__|MCP:).*(?:(?:create|update|edit|comment|review|respond|write).*?(?:pull_request|issue|pending_review)|(?:pull_request|issue|pending_review).*?(?:create|update|edit|comment|review|respond|write)|tool_call)",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/block_ai_attribution.py\""
           },
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/require_visual_proof.py\""
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/block_pr_body_leaks.py\""
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/require_skill.py\""
           }
         ]
       }

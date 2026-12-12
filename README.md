@@ -103,6 +103,27 @@ ln -sfn CLAUDE.md AGENTS.md # Codex, Cursor, Antigravity, Copilot
 ## Plugins
 
 <details>
+<summary><strong>capture</strong> - Record, edit, and share demos and annotated screenshots.</summary>
+
+| Claude Code | Codex CLI | Cursor | Antigravity CLI |
+| --- | --- | --- | --- |
+| `claude plugin install capture@claude-settings` | `codex plugin add capture@claude-settings` | Run `agent`, enter `/plugin`, and install by name | `uv run .github/scripts/antigravity.py install capture` |
+
+```bash
+npx skills add https://github.com/fcakyon/claude-codex-settings/tree/main/plugins/capture --skill '*'
+```
+
+Plan a walkthrough, record the app, annotate screenshots, and edit or share the result. Capture downloads the Cirro build for your OS on first use. Recording and editing run offline after setup.
+
+- [Plan a demo](./plugins/capture/skills/plan-demo/SKILL.md) and [check or set your PR demo preference](./plugins/capture/skills/check-auto-capture/SKILL.md)
+- [Set up Cirro](./plugins/capture/skills/cirro-setup/SKILL.md), [record a demo](./plugins/capture/skills/capture-demo-video/SKILL.md), or [capture a screenshot](./plugins/capture/skills/capture-screenshot/SKILL.md)
+- [Edit a demo](./plugins/capture/skills/create-demo-video/SKILL.md), [offer a PR demo](./plugins/capture/skills/offer-pr-demo/SKILL.md), or [share reviewed media](./plugins/capture/skills/share-demo-video/SKILL.md)
+
+Pairs naturally with `github-dev` for pull requests and issues.
+
+</details>
+
+<details>
 <summary><strong>code-review</strong> - Find bugs in code changes, with optional local fixes and review comments</summary>
 
 | Codex CLI                                      | Cursor                                            | Antigravity CLI                                             |
@@ -357,11 +378,11 @@ Review and audit SwiftUI changes, then verify Developer ID, notarization and Spa
 | ---------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------ |
 | `claude plugin install swift-skills@claude-settings` | `codex plugin add swift-skills@claude-settings` | `uv run .github/scripts/antigravity.py install swift-skills` |
 
-| Skill                                                                                     | What it does                            | Download                                                                                                    |
-| ----------------------------------------------------------------------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| [`swiftui-best-practices`](./plugins/swift-skills/skills/swiftui-best-practices/SKILL.md) | SwiftUI development and review guidance | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/swiftui-best-practices.zip) |
-| [`swiftui-audit`](./plugins/swift-skills/skills/swiftui-audit/SKILL.md) | Find SwiftUI API and identity issues | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/swiftui-audit.zip) |
-| [`macos-release`](./plugins/swift-skills/skills/macos-release/SKILL.md) | Verify signing, notarization and updates | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/macos-release.zip) |
+| Skill                                                                                     | What it does                             | Download                                                                                                    |
+| ----------------------------------------------------------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| [`swiftui-best-practices`](./plugins/swift-skills/skills/swiftui-best-practices/SKILL.md) | SwiftUI development and review guidance  | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/swiftui-best-practices.zip) |
+| [`swiftui-audit`](./plugins/swift-skills/skills/swiftui-audit/SKILL.md)                   | Find SwiftUI API and identity issues     | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/swiftui-audit.zip)          |
+| [`macos-release`](./plugins/swift-skills/skills/macos-release/SKILL.md)                   | Verify signing, notarization and updates | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/macos-release.zip)          |
 
 </details>
 
@@ -426,12 +447,11 @@ React and frontend best practices from [vercel-labs/agent-skills](https://github
 | [`react-best-practices`](./plugins/react-skills/skills/react-best-practices/SKILL.md)     | 64 React/Next.js performance rules from Vercel Engineering             | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/react-best-practices.zip)   |
 | [`react-native-skills`](./plugins/react-skills/skills/react-native-skills/SKILL.md)       | 35+ React Native/Expo rules for performance and animations             | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/react-native-skills.zip)    |
 | [`react-view-transitions`](./plugins/react-skills/skills/react-view-transitions/SKILL.md) | View Transition API for page/route animations                          | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/react-view-transitions.zip) |
-| [`web-design-guidelines`](./plugins/react-skills/skills/web-design-guidelines/SKILL.md)   | UI review against 16 web interface guideline categories                | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/web-design-guidelines.zip)  |
 
 </details>
 
 <details>
-<summary><strong>agent-browser</strong> - Drive browsers and Electron apps, run UI QA, and turn websites into API clients</summary>
+<summary><strong>agent-browser</strong> - Drive browsers and Electron apps, dogfood sites, and turn websites into API clients</summary>
 
 | Claude Code                                           | Codex CLI                                        | Antigravity CLI                                               |
 | ----------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------- |
@@ -454,9 +474,6 @@ Browser automation via CLI instead of MCP. [93% less context usage](https://medi
 | [`derive-client`](./plugins/agent-browser/skills/derive-client/SKILL.md) | Build a direct API client from a site's recorded browser traffic             | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/derive-client.zip) |
 | [`dogfood`](./plugins/agent-browser/skills/dogfood/SKILL.md)             | Explore a web app to find bugs and UX issues                                 | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/dogfood.zip)       |
 | [`webmcp-gen`](./plugins/agent-browser/skills/webmcp-gen/SKILL.md)       | Expose a page's workflows as WebMCP tools                                    | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/webmcp-gen.zip)    |
-| [`ui-regression`](./plugins/agent-browser/skills/ui-regression/SKILL.md) | Verify actions, recovery, locales, accessibility, and real integrations      | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/ui-regression.zip) |
-
-The locally maintained `ui-regression` skill checks known workflows on local, staging, and deployed UIs, including browser extensions. Use `dogfood` for exploratory bug discovery.
 
 **CLI Tool:** [agent-browser](https://github.com/vercel-labs/agent-browser) - install via `npm i -g agent-browser && agent-browser install`
 
@@ -475,7 +492,7 @@ The locally maintained `ui-regression` skill checks known workflows on local, st
 npx skills add https://github.com/fcakyon/claude-codex-settings/tree/main/plugins/frontend-design-skills --skill '*'
 ```
 
-Frontend design, testing, and writing skills from [anthropics/claude-plugins-official](https://github.com/anthropics/claude-plugins-official), [openai/plugins](https://github.com/openai/plugins), and [vercel-labs/writing-guidelines](https://github.com/vercel-labs/writing-guidelines).
+Frontend design, testing, and writing skills from [anthropics/claude-plugins-official](https://github.com/anthropics/claude-plugins-official), [openai/plugins](https://github.com/openai/plugins), [vercel-labs/writing-guidelines](https://github.com/vercel-labs/writing-guidelines), and [vercel-labs/json-render](https://github.com/vercel-labs/json-render).
 
 | Skill                                                                                                       | Description                                                                       | Install                                                                                                                                                                           |
 | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -483,6 +500,9 @@ Frontend design, testing, and writing skills from [anthropics/claude-plugins-off
 | [`openai-frontend-design`](./plugins/frontend-design-skills/skills/openai-frontend-design/SKILL.md)         | Composition-first design: restrained layout, image-led hierarchy, tasteful motion | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/openai-frontend-design.zip)     |
 | [`frontend-testing-debugging`](./plugins/frontend-design-skills/skills/frontend-testing-debugging/SKILL.md) | Test rendered apps, debug interactions, and check responsive layouts              | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/frontend-testing-debugging.zip) |
 | [`anthropic-frontend-design`](./plugins/frontend-design-skills/skills/anthropic-frontend-design/SKILL.md)   | Bold aesthetic direction, distinctive typography, anti-generic AI aesthetics      | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/anthropic-frontend-design.zip)  |
+| [`json-render-core`](./plugins/frontend-design-skills/skills/json-render-core/SKILL.md)                     | Define component catalogs, actions and JSON specs                                 | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/json-render-core.zip)           |
+| [`json-render-react`](./plugins/frontend-design-skills/skills/json-render-react/SKILL.md)                   | Render interactive AI responses on the web                                        | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/json-render-react.zip)          |
+| [`json-render-react-native`](./plugins/frontend-design-skills/skills/json-render-react-native/SKILL.md)     | Render interactive AI responses in React Native and Expo                          | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/json-render-react-native.zip)   |
 | [`writing-guidelines`](./plugins/frontend-design-skills/skills/writing-guidelines/SKILL.md)                 | Review interface copy and text for clear, consistent writing                      | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/writing-guidelines.zip)         |
 
 Pairs naturally with `designmd-skills` and `reusable-app-components`.
@@ -692,31 +712,6 @@ Choose the Cloudflare services your project needs, then load the relevant specia
 </details>
 
 <details>
-<summary><strong>web-performance-skills</strong> - Web performance audits with Core Web Vitals and Chrome DevTools</summary>
-
-| Claude Code                                                    | Codex CLI                                                 | Antigravity CLI                                                        |
-| -------------------------------------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `claude plugin install web-performance-skills@claude-settings` | `codex plugin add web-performance-skills@claude-settings` | `uv run .github/scripts/antigravity.py install web-performance-skills` |
-
-**Skills CLI**
-
-```bash
-npx skills add https://github.com/fcakyon/claude-codex-settings/tree/main/plugins/web-performance-skills --skill '*'
-```
-
-Audit web page performance using Chrome DevTools MCP. Measures Core Web Vitals (FCP, LCP, TBT, CLS, Speed Index), identifies render-blocking resources, network dependency chains, layout shifts, caching issues, and accessibility gaps. From [cloudflare/skills](https://github.com/cloudflare/skills).
-
-Bundles the `chrome-devtools` MCP server (no API key needed).
-
-**Skills** (ZIP for claude.ai, Claude Code, Cursor, Codex, VS Code):
-
-| Skill                                                                                                           | Description                                                        | ZIP                                                                                                                                                                                 |
-| --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`web-performance-optimization`](./plugins/web-performance-skills/skills/web-performance-optimization/SKILL.md) | Core Web Vitals, Lighthouse, render-blocking, accessibility audits | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/web-performance-optimization.zip) |
-
-</details>
-
-<details>
 <summary><strong>openobserve-skills</strong> - Search logs, metrics, and traces and build OpenObserve dashboards via curl</summary>
 
 | Claude Code                                                | Codex CLI                                             | Antigravity CLI                                                    |
@@ -866,7 +861,7 @@ Lab Rat, the ML research toolkit from [fcakyon/labrat](https://github.com/fcakyo
 npx skills add https://github.com/fcakyon/claude-codex-settings/tree/main/plugins/github-dev --skill '*'
 ```
 
-Git and GitHub automation across commits, issues, PRs, reviews, CI checks, and triage. Run the `setup` skill after install.
+Git and GitHub automation across commits, issues, PRs, reviews, CI checks, and triage. Run the `setup` skill before using GitHub operations.
 
 **Agents:**
 
@@ -884,7 +879,7 @@ Git and GitHub automation across commits, issues, PRs, reviews, CI checks, and t
 - [`guide-pr-review`](./plugins/github-dev/skills/guide-pr-review/SKILL.md) - Generate a structured walkthrough map highlighting risky PR areas first
 - [`resolve-pr-comments`](./plugins/github-dev/skills/resolve-pr-comments/SKILL.md) - Verify GraphQL review threads, fix sibling bugs, reply concisely, and resolve threads
 - [`babysit-pr`](./plugins/github-dev/skills/babysit-pr/SKILL.md) - Monitor CI runs, bot reviews, and merge conflicts until ready
-- [`triage-prs`](./plugins/github-dev/skills/triage-prs/SKILL.md) - Triage incoming PRs against repository rules with safe dry-run defaults
+- [`triage-prs`](./plugins/github-dev/skills/triage-prs/SKILL.md) - Triage incoming PRs and issue reports using their evidence and repository rules, with dry-run defaults
 - [`update-pr-summary`](./plugins/github-dev/skills/update-pr-summary/SKILL.md) - Update PR title and description while preserving media and bot context
 - [`clean-gone-branches`](./plugins/github-dev/skills/clean-gone-branches/SKILL.md) - Clean local branches deleted from remote
 - [`setup`](./plugins/github-dev/skills/setup/SKILL.md) - Configure GitHub CLI and verify `--attach` version support
@@ -893,8 +888,11 @@ Git and GitHub automation across commits, issues, PRs, reviews, CI checks, and t
 
 - [`block_ai_attribution.py`](./plugins/github-dev/hooks/scripts/block_ai_attribution.py) - Block AI attribution lines in shell commits, `gh` calls, and MCP PR/issue writes
 - [`block_commit_format.py`](./plugins/github-dev/hooks/scripts/block_commit_format.py) - Enforce Conventional Commit headers, `verification:` trailers, `--no-verify` protection, and clean staged assets
-- [`require_visual_proof.py`](./plugins/github-dev/hooks/scripts/require_visual_proof.py) - Require `gh --attach` Before/After visuals on UI PRs and block repo/release image URLs
+- [`require_visual_proof.py`](./plugins/github-dev/hooks/scripts/require_visual_proof.py) - Require `gh --attach` Before/After visuals on PRs whose changed lines touch markup, styles or views and block repo/release image URLs
 - [`block_pr_body_leaks.py`](./plugins/github-dev/hooks/scripts/block_pr_body_leaks.py) - Block secrets, `file://` URIs, personal home paths, and unstripped template comments in PR/issue writes
+- [`require_skill.py`](./plugins/github-dev/hooks/scripts/require_skill.py) - Block PR and issue create or rewrite until the matching github-dev skill (create-pr, update-pr-summary, create-issue) is loaded in the session
+
+Pairs naturally with `capture` for screenshots and demo videos.
 
 </details>
 
@@ -1098,36 +1096,6 @@ Pull reviewer comments from an Overleaf project, locate each in your local git-t
 </details>
 
 <details>
-<summary><strong>aeo</strong> - Turn buyer questions and AI citations into content that wins customers</summary>
-
-| Claude Code                                 | Codex CLI                              | Cursor                                            | Antigravity CLI                                     |
-| ------------------------------------------- | -------------------------------------- | ------------------------------------------------- | --------------------------------------------------- |
-| `claude plugin install aeo@claude-settings` | `codex plugin add aeo@claude-settings` | Run `agent`, enter `/plugin`, and install by name | `uv run .github/scripts/antigravity.py install aeo` |
-
-**Skills CLI**
-
-```bash
-npx skills add https://github.com/fcakyon/claude-codex-settings/tree/main/plugins/aeo --skill '*'
-```
-
-Help people who have not heard of your product discover it through answer engine optimization (AEO).
-
-- Map acquisition questions by audience, buying stage, use case, market, and language, without naming your product.
-- Check content access and inspect the sources AI answers cite before choosing what to fix or publish.
-- Prioritize channels using customer evidence and keep prompt coverage within budget.
-- Measure unprompted discovery and customer outcomes, keeping branded accuracy checks separate.
-
-Use it for a strategy, audit, prompt portfolio, content brief, or performance review.
-
-**Skills** (ZIP for claude.ai, Claude Code, Cursor, Codex, VS Code):
-
-| Skill                                      | Description                                     | ZIP                                                                                                                                                        |
-| ------------------------------------------ | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`aeo`](./plugins/aeo/skills/aeo/SKILL.md) | Evidence-led AI search strategy for any product | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/aeo.zip) |
-
-</details>
-
-<details>
 <summary><strong>google-telemetry</strong> - Read app usage and search traffic around releases</summary>
 
 | Claude Code                                              | Codex CLI                                           | Cursor                                            | Antigravity CLI                                                  |
@@ -1158,7 +1126,7 @@ Uses third-party CLIs backed by Google's APIs. Requires Google API access.
 </details>
 
 <details>
-<summary><strong>seo-skills</strong> - Audit search visibility, structured data, and site architecture</summary>
+<summary><strong>seo-skills</strong> - Audit SEO, AI search visibility (AEO), schema, and site architecture</summary>
 
 | Claude Code                                        | Codex CLI                                     | Antigravity CLI                                            |
 | -------------------------------------------------- | --------------------------------------------- | ---------------------------------------------------------- |
@@ -1170,13 +1138,14 @@ Uses third-party CLIs backed by Google's APIs. Requires Google API access.
 npx skills add https://github.com/fcakyon/claude-codex-settings/tree/main/plugins/seo-skills --skill '*'
 ```
 
-Locally maintained SEO workflows, originally adapted from [Vercel’s SEO skills](https://github.com/vercel-labs/marketing-team-eve-template). Run a bounded, framework-independent audit of crawl access, sitemaps, canonical and locale links, metadata, and share images. Findings include evidence and separate confirmed failures from review items and unchecked work. Visual quality, search intent, real indexing, and Core Web Vitals still need their own checks. Upstream sync cannot overwrite these local skills or scripts.
+Locally maintained SEO workflows, originally adapted from [Vercel’s SEO skills](https://github.com/vercel-labs/marketing-team-eve-template) and extended with repo-authored `ai-search-seo` (AEO/GEO). Run a bounded, framework-independent audit of crawl access, sitemaps, canonical and locale links, metadata, and share images. Findings include evidence and separate confirmed failures from review items and unchecked work. Visual quality, search intent, real indexing, and Core Web Vitals still need their own checks. Upstream sync cannot overwrite these local skills or scripts.
 
 **Skills** (ZIP for claude.ai, Claude Code, Cursor, Codex, VS Code):
 
 | Skill                                                                         | Description                                                    | ZIP                                                                                                                                                                      |
 | ----------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | [`seo-audit`](./plugins/seo-skills/skills/seo-audit/SKILL.md)                 | Prioritized technical, on-page, content, and credibility audit | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/seo-audit.zip)         |
+| [`ai-search-seo`](./plugins/seo-skills/skills/ai-search-seo/SKILL.md)         | Evidence-led AI search and answer engine (AEO/GEO) strategy    | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/ai-search-seo.zip)     |
 | [`programmatic-seo`](./plugins/seo-skills/skills/programmatic-seo/SKILL.md)   | Plan template-driven page sets without thin content            | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/programmatic-seo.zip)  |
 | [`schema`](./plugins/seo-skills/skills/schema/SKILL.md)                       | Add and validate JSON-LD structured data                       | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/schema.zip)            |
 | [`site-architecture`](./plugins/seo-skills/skills/site-architecture/SKILL.md) | Plan hierarchy, navigation, URLs, and internal links           | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/site-architecture.zip) |
@@ -1186,7 +1155,7 @@ Locally maintained SEO workflows, originally adapted from [Vercel’s SEO skills
 ---
 
 <details>
-<summary><strong>openship-skills</strong> - Deploy self-hosted OpenShip apps with the CLI and openship.json</summary>
+<summary><strong>openship-skills</strong> - Deploy and operate OpenShip apps with MCP and openship.json</summary>
 
 | Claude Code                                             | Codex CLI                                          | Cursor                                            | Antigravity CLI                                                 |
 | ------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------- | --------------------------------------------------------------- |
@@ -1200,7 +1169,7 @@ npx skills add https://github.com/fcakyon/claude-codex-settings/tree/main/plugin
 
 Deploy applications to your own OpenShip instance with guidance drawn from its official documentation and source code.
 
-- Use native CLI commands first, with API calls for missing functionality.
+- Connect to the intended instance through OpenShip MCP and verify workspace access before deploying.
 - Design small `openship.json` files for builds, services, domains, and storage.
 - Verify the active deployment and public URL after deployment.
 - Keep server upgrades, backups, and restoration separate from application deploys.
@@ -1209,7 +1178,7 @@ Deploy applications to your own OpenShip instance with guidance drawn from its o
 
 | Skill                                                                          | Description                                             | ZIP                                                                                                                                                                    |
 | ------------------------------------------------------------------------------ | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`openship-deploy`](./plugins/openship-skills/skills/openship-deploy/SKILL.md) | Deploy and operate self-hosted OpenShip through the CLI | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/openship-deploy.zip) |
+| [`openship-deploy`](./plugins/openship-skills/skills/openship-deploy/SKILL.md) | Deploy and operate OpenShip through MCP                | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/openship-deploy.zip) |
 | [`openship-config`](./plugins/openship-skills/skills/openship-config/SKILL.md) | Design and validate openship.json                       | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/openship-config.zip) |
 
 References are tied to one upstream release. The two skills work together and can also be downloaded separately.
@@ -1252,20 +1221,26 @@ Pairs naturally with `frontend-design-skills` and `qa`.
 </details>
 
 <details>
-<summary><strong>qa</strong> - Test real app journeys with saved sessions</summary>
+<summary><strong>qa</strong> - Test real app journeys and UI regressions with saved sessions</summary>
 
 - Discover website, extension, Android, backend and database components.
 - Generate project-owned QA skills and executable journeys under .agents.
+- Verify UI workflows, recovery, localization, and accessibility with browser evidence.
 - Reuse authorized login sessions, test real playback and keep QA analytics out of user reports.
 - Drive real touch gestures on an emulated phone, speak scripted phrases into voice apps and confirm the replies play.
 - Drive native macOS permission journeys with exact windows and file drags, keeping real grants separate from CI and reporting blocked coverage honestly.
 
-Install this plugin from the marketplace after publication. For a local checkout, run `npm ci --prefix plugins/qa` and `npm link` from `plugins/qa`. Then use `project-qa setup --root /path/to/project`.
+| Claude Code                                | Codex CLI                             | Cursor                                            | Antigravity CLI                                    |
+| ------------------------------------------ | ------------------------------------- | ------------------------------------------------- | -------------------------------------------------- |
+| `claude plugin install qa@claude-settings` | `codex plugin add qa@claude-settings` | Run `agent`, enter `/plugin`, and install by name | `uv run .github/scripts/antigravity.py install qa` |
 
-| Skill                                         | Purpose                                                      |
-| --------------------------------------------- | ------------------------------------------------------------ |
-| [setup](./plugins/qa/skills/setup/SKILL.md)   | Discover components and build project-specific real journeys |
-| [run-qa](./plugins/qa/skills/run-qa/SKILL.md) | Run tracked journeys and inspect evidence                    |
+For local development from this checkout, run `npm ci --prefix plugins/qa` and `npm link` from `plugins/qa`. Then use `project-qa setup --root /path/to/project`.
+
+| Skill                                                       | Purpose                                                                 |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------- |
+| [setup](./plugins/qa/skills/setup/SKILL.md)                 | Discover components and build project-specific real journeys            |
+| [run-qa](./plugins/qa/skills/run-qa/SKILL.md)               | Run tracked journeys and inspect evidence                               |
+| [ui-regression](./plugins/qa/skills/ui-regression/SKILL.md) | Verify actions, recovery, locales, accessibility, and real integrations |
 
 Use `qa` to verify connector sign-in, server discovery, tool calls, background jobs, and interactive view resources over HTTP.
 
@@ -1304,7 +1279,7 @@ Pairs naturally with `qa` and `compliance`.
 </details>
 
 <details>
-<summary><strong>compliance</strong> - Audit web and OAuth apps for Google CASA Tier 2, OWASP headers, leaks, and privacy</summary>
+<summary><strong>compliance</strong> - Audit web and OAuth apps for CASA AL1, Zoom review, headers, leaks, and privacy</summary>
 
 | Claude Code                                        | Codex CLI                                     | Cursor                                            | Antigravity CLI                                            |
 | -------------------------------------------------- | --------------------------------------------- | ------------------------------------------------- | ---------------------------------------------------------- |
@@ -1316,15 +1291,17 @@ Pairs naturally with `qa` and `compliance`.
 npx skills add https://github.com/fcakyon/claude-codex-settings/tree/main/plugins/compliance --skill '*'
 ```
 
-Run repeatable security, dependency, privacy, and compliance audits before shipping or submitting for third-party assessments.
+Run repeatable security, dependency, privacy, and marketplace readiness audits before shipping or submitting for third-party assessments.
 
-- Inspect live HTTPS endpoints for HSTS, CSP, framing headers, cookie flags, wildcard CORS, and exposed dotfiles.
+- Inspect live HTTPS endpoints for HSTS, CSP, framing headers, cookie flags, wildcard CORS, exposed dotfiles, and legal page routes.
 - Run `govulncheck`, `npm audit --omit=dev`, secret scans, encryption/revocation checks, and `Dockerfile` user validation.
-- Reuse weekly OpenShip Actions and GitHub Actions workflows with OWASP ZAP baseline scans.
+- Prepare Google CASA AL1, OAuth demo videos, and Zoom App Marketplace reviews without leaking client secrets.
 
-| Skill                                                           | Purpose                                                  | ZIP                                                                                                                                                               |
-| --------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`casa-audit`](./plugins/compliance/skills/casa-audit/SKILL.md) | Google CASA Tier 2, OWASP headers, and Limited Use audit | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/casa-audit.zip) |
+| Skill                                                                                                   | Purpose                                                     | ZIP                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`casa-audit`](./plugins/compliance/skills/casa-audit/SKILL.md)                                         | Google CASA AL1, OWASP headers, and Limited Use audit       | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/casa-audit.zip)                     |
+| [`google-oauth-verification-demo`](./plugins/compliance/skills/google-oauth-verification-demo/SKILL.md) | Record Google OAuth consent and verify the reviewer journey | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/google-oauth-verification-demo.zip) |
+| [`zoom-app-publish`](./plugins/compliance/skills/zoom-app-publish/SKILL.md)                             | Prepare, audit, and submit Zoom Marketplace OAuth apps      | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/zoom-app-publish.zip)               |
 
 Pairs naturally with `qa` and `remote-mcp-skills`.
 

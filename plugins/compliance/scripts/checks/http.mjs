@@ -275,37 +275,122 @@ export async function auditUrl(rawUrl) {
     findings.push(makeFinding("server-banner", "http", "PASS", "none", "No detailed version banner", serverBanner || "Server header clean."));
   }
 
-  const probeSpecs = [
-    { path: "/.env", bodyMatch: /^[A-Z0-9_]{2,}=/m },
-    { path: "/.git/config", bodyMatch: /\[core\]/i },
-    { path: "/pb_data/data.db", bodyMatch: /SQLite format 3/ },
-    { path: "/server-status", bodyMatch: /Apache Server Status/i },
-  ];
-  const exposed = [];
-  for (const probe of probeSpecs) {
+  const responses = [];
+  for (const path of ["/.env", "/.git/config", "/pb_data/data.db", "/server-status"]) {
     try {
-      const pUrl = new URL(probe.path, parsed.origin);
-      const pRes = await fetchBounded(pUrl.href, { method: "GET", redirect: "manual" }, 6_000);
-      const pType = (pRes.headers.get("content-type") || "").toLowerCase();
-      let bodyText = "";
-      if (pRes.status === 200) {
-        bodyText = (await pRes.text()).slice(0, 2048);
-        const looksLikeHtmlSpa = pType.includes("text/html") && /^\s*<(?:!doctype|html)/i.test(bodyText);
-        if (probe.bodyMatch.test(bodyText) || !looksLikeHtmlSpa) {
-          exposed.push(`${probe.path} (${pRes.status}, ${pType || "unknown"})`);
-        }
-      } else {
-        await pRes.body?.cancel();
-      }
+      const response = await fetchBounded(new URL(path, parsed.origin), { method: "HEAD", redirect: "manual" }, 6_000);
+      responses.push(`${path}: ${response.status}`);
     } catch {
-      // Unreachable probe is treated as non-exposed.
+      responses.push(`${path}: unreachable`);
     }
   }
-  findings.push(
-    exposed.length === 0
-      ? makeFinding("sensitive-paths", "http", "PASS", "none", "Sensitive paths isolated", "Probed /.env, /.git/config, /pb_data/data.db, /server-status.")
-      : makeFinding("sensitive-paths", "http", "FAIL", "high", "Sensitive path exposure", `Exposed: ${exposed.join("; ")}`),
-  );
+  findings.push(makeFinding("sensitive-paths", "http", "MANUAL", "none", "Verify sensitive file access in the server configuration",
+    `HEAD responses: ${responses.join(", ")}. Confirm GET access rules without retrieving file contents.`));
 
   return findings;
+}
+
+const MARKETPLACE_ROOT_TARGETS = [
+  { id: "marketplace-privacy-url", key: "privacyUrl", label: "Privacy policy URL", defaultPath: "/privacy/" },
+  { id: "marketplace-terms-url", key: "termsUrl", label: "Terms of use URL", defaultPath: "/terms/" },
+  { id: "marketplace-support-url", key: "supportUrl", label: "Support URL", defaultPath: "/support/" },
+];
+
+function resolveHttpOrigin(baseUrl) {
+  if (!baseUrl) return "";
+  try {
+    const parsed = new URL(baseUrl);
+    if ((parsed.protocol === "https:" || parsed.protocol === "http:") && parsed.origin !== "null") {
+      return parsed.origin;
+    }
+  } catch {
+    return "";
+  }
+  return "";
+}
+
+async function checkLinkTarget(target) {
+  const category = target.category || "marketplace";
+  let parsed;
+  try {
+    parsed = new URL(target.url);
+  } catch {
+    return makeFinding(target.id, category, "FAIL", "medium", `${target.label} invalid`, target.url);
+  }
+  if (parsed.protocol !== "https:" && !isLoopbackHost(parsed.hostname)) {
+    return makeFinding(target.id, category, "FAIL", "high", `${target.label} is not HTTPS`, parsed.href);
+  }
+  let res;
+  try {
+    res = await fetchBounded(parsed.href, { method: "GET", redirect: "follow" }, 6_000);
+    await res.body?.cancel();
+  } catch (err) {
+    return makeFinding(target.id, category, "FAIL", "medium", `${target.label} unreachable`, `${parsed.href}: ${err.message}`);
+  }
+  if (res.status < 200 || res.status >= 300) {
+    return makeFinding(target.id, category, "FAIL", "medium", `${target.label} returned HTTP ${res.status}`, res.url || parsed.href);
+  }
+  const finalUrl = new URL(res.url || parsed.href);
+  if (finalUrl.protocol !== "https:" && !isLoopbackHost(finalUrl.hostname)) {
+    return makeFinding(
+      target.id,
+      category,
+      "FAIL",
+      "high",
+      `${target.label} redirected to insecure HTTP`,
+      `${parsed.href} -> ${finalUrl.href}`,
+    );
+  }
+  const segments = finalUrl.pathname.replace(/^\/+|\/+$/g, "").split("/").filter(Boolean);
+  if (target.expectRoot && segments.length > 1) {
+    return makeFinding(
+      target.id,
+      category,
+      "WARN",
+      "low",
+      `${target.label} is not at a top-level root path`,
+      `Prefer a top-level root path such as /privacy/, /terms/, or /support/ instead of ${finalUrl.pathname}.`,
+    );
+  }
+  return makeFinding(target.id, category, "PASS", "none", `${target.label} reachable`, `HTTP ${res.status} at ${finalUrl.href}.`);
+}
+
+/** Verify caller-defined link specs return HTTP 2xx over HTTPS without insecure downgrades or unwanted nesting. */
+export async function auditLinks(targets) {
+  return Promise.all((targets || []).filter((target) => Boolean(target?.url)).map(checkLinkTarget));
+}
+
+/** Verify Marketplace public legal, support, and integration guide URLs return HTTP 200 and use top-level legal paths. */
+export async function auditMarketplaceLinks(baseUrl, linkOpts = {}) {
+  const origin = resolveHttpOrigin(baseUrl);
+  const hasExplicitLinks = Boolean(linkOpts.privacyUrl || linkOpts.termsUrl || linkOpts.supportUrl || linkOpts.docsUrl);
+  if (baseUrl && !origin && !hasExplicitLinks) {
+    return [
+      makeFinding(
+        "marketplace-base-url",
+        "marketplace",
+        "FAIL",
+        "medium",
+        "Base URL invalid for marketplace link defaults",
+        baseUrl,
+      ),
+    ];
+  }
+  const targets = MARKETPLACE_ROOT_TARGETS.map((spec) => ({
+    id: spec.id,
+    category: "marketplace",
+    label: spec.label,
+    url: linkOpts[spec.key] || (origin ? `${origin}${spec.defaultPath}` : ""),
+    expectRoot: true,
+  }));
+  if (linkOpts.docsUrl) {
+    targets.push({
+      id: "marketplace-docs-url",
+      category: "marketplace",
+      label: "Integration guide URL",
+      url: linkOpts.docsUrl,
+      expectRoot: false,
+    });
+  }
+  return auditLinks(targets);
 }

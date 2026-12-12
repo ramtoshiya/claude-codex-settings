@@ -25,6 +25,7 @@ SCHEMA = "https://antigravity.google/schemas/v1/plugin.json"
 CONFIG_TEMPLATE = ROOT / ".gemini/config/config.json"
 SETTINGS_TEMPLATE = ROOT / ".gemini/antigravity-cli/settings.json"
 LOCAL_SETTINGS_KEYS = ("trustedWorkspaces", "model", "modelProvider", "gcp", "customModelsConfig")
+DEPRECATED_SETTINGS_KEYS = ("toolPermission",)
 HOOK_ADAPTER = ROOT / ".github/scripts/antigravity_hook.py"
 COPY_IGNORE = shutil.ignore_patterns("*.zip", "__pycache__", "node_modules")
 
@@ -71,8 +72,54 @@ def parse_frontmatter(content: str) -> tuple[dict | None, str]:
         return None, content
 
 
+def _split_top_level_alternation(pattern: str) -> list[str]:
+    """Split a regex pattern on unparenthesized top-level `|` branches."""
+    parts, start, depth, escaped, in_class = [], 0, 0, False, False
+    for index, ch in enumerate(pattern):
+        if escaped:
+            escaped = False
+            continue
+        if ch == "\\":
+            escaped = True
+            continue
+        if in_class:
+            if ch == "]":
+                in_class = False
+            continue
+        if ch == "[":
+            in_class = True
+        elif ch == "(":
+            depth += 1
+        elif ch == ")" and depth > 0:
+            depth -= 1
+        elif ch == "|" and depth == 0:
+            parts.append(pattern[start:index])
+            start = index + 1
+    parts.append(pattern[start:])
+    return parts
+
+
+_PORTABLE_MCP_PREFIX = "(?:mcp__|MCP:)"
+
+
+def _convert_matcher(pattern: str) -> str:
+    """Map Claude/Codex tool matchers to Antigravity native and portable MCP tool matchers."""
+    branches = [native for native, tool in HOOK_TOOLS.items() if pattern == "*" or re.fullmatch(pattern, tool)]
+    if _PORTABLE_MCP_PREFIX in pattern:
+        has_mcp = False
+        for branch in _split_top_level_alternation(pattern):
+            anchor = "^" if branch.startswith("^") else ""
+            rest = branch[1:] if anchor else branch
+            if rest.startswith(_PORTABLE_MCP_PREFIX):
+                branches.append(f"{anchor}(?:mcp__|mcp_|MCP:){rest.removeprefix(_PORTABLE_MCP_PREFIX)}")
+                has_mcp = True
+        if has_mcp:
+            branches.append("call_mcp_tool")
+    return "|".join(branches)
+
+
 def convert_hooks(plugin: Path) -> dict:
-    """Convert Claude Code shell and file hooks to one Antigravity hook group that runs them via the adapter.
+    """Convert Claude Code shell, file, and portable MCP hooks to Antigravity hook groups.
 
     Args:
         plugin (Path): Source plugin directory.
@@ -85,7 +132,7 @@ def convert_hooks(plugin: Path) -> dict:
         for entry in source.get(event, []):
             # Claude Code treats a missing, empty or "*" matcher as every tool
             pattern = entry.get("matcher") or "*"
-            matcher = "|".join(native for native, tool in HOOK_TOOLS.items() if pattern == "*" or re.fullmatch(pattern, tool))
+            matcher = _convert_matcher(pattern)
             hooks = [hook for hook in entry["hooks"] if hook["type"] == "command"]
             if matcher and hooks:
                 commands = (shlex.quote(hook["command"].replace("${CLAUDE_PLUGIN_ROOT}", ".")) for hook in hooks)
@@ -107,7 +154,16 @@ def package_plugin(plugin: Path, target: Path) -> None:
     """
     target.mkdir()
     shutil.copyfile(plugin / MANIFEST, target / "plugin.json")
-    for name in ("skills", "scripts", "assets", "references", "package.json", "package-lock.json", "tsconfig.json", "LICENSE"):
+    for name in (
+        "skills",
+        "scripts",
+        "assets",
+        "references",
+        "package.json",
+        "package-lock.json",
+        "tsconfig.json",
+        "LICENSE",
+    ):
         source = plugin / name
         if source.is_dir():
             shutil.copytree(source, target / name, ignore=COPY_IGNORE)
@@ -164,25 +220,56 @@ def merge_plugin_config(existing: dict, template: dict) -> dict:
     return {**existing, "plugins": {**existing.get("plugins", {}), **template.get("plugins", {})}}
 
 
-def merge_settings(existing: dict, template: dict) -> dict:
+def _expand_permission_rule(rule: str, home: Path) -> str:
+    """Expand home-relative paths in file permission rules against the target home directory."""
+    if not isinstance(rule, str):
+        return rule
+    for prefix in ("read_file(", "write_file("):
+        if rule.startswith(prefix) and rule.endswith(")"):
+            target = rule[len(prefix) : -1]
+            if ")" in target:
+                return rule
+            if target in ("~", "~/"):
+                return f"{prefix}{home})"
+            if target.startswith("~/"):
+                rel = target[2:].lstrip("/")
+                return f"{prefix}{home / rel})" if rel else f"{prefix}{home})"
+    return rule
+
+
+def merge_settings(existing: dict, template: dict, *, home: Path | None = None) -> dict:
     """Merge Antigravity CLI defaults while preserving local machine keys and custom rules.
 
     Args:
         existing (dict): Existing ~/.gemini/antigravity-cli/settings.json contents.
         template (dict): Repository settings.json template.
+        home (Path | None): Target home directory used to expand `~/` file rules.
 
     Returns:
         (dict): Combined CLI settings.
     """
+    resolved_home = (home if home is not None else Path.home()).expanduser()
     merged = {**existing}
+    for deprecated_key in DEPRECATED_SETTINGS_KEYS:
+        if deprecated_key not in template:
+            merged.pop(deprecated_key, None)
     for key, value in template.items():
         if key in LOCAL_SETTINGS_KEYS and key in existing:
             continue
-        if key == "permissions" and isinstance(value, dict) and isinstance(existing.get("permissions"), dict):
-            perms = {**existing["permissions"]}
+        if key == "permissions" and isinstance(value, dict):
+            existing_perms = existing.get("permissions")
+            has_existing = isinstance(existing_perms, dict)
+            base_perms = existing_perms if has_existing else {}
+            perms = {**base_perms} if has_existing else {**value}
             for list_key in ("allow", "ask", "deny"):
-                if list_key in value or list_key in perms:
-                    perms[list_key] = _dedup_merge(perms.get(list_key, []), value.get(list_key, []))
+                raw_existing = base_perms.get(list_key, [])
+                existing_list = raw_existing if isinstance(raw_existing, list) else []
+                raw_template = value.get(list_key, [])
+                template_list = raw_template if isinstance(raw_template, list) else []
+                if list_key in value or list_key in base_perms:
+                    expanded_existing = [_expand_permission_rule(rule, resolved_home) for rule in existing_list]
+                    expanded_template = [_expand_permission_rule(rule, resolved_home) for rule in template_list]
+                    perms[list_key] = _dedup_merge(expanded_existing, expanded_template)
             merged["permissions"] = perms
         else:
             merged[key] = value
@@ -234,7 +321,11 @@ def sync_antigravity(
             _write_json(config_path, merged_config)
 
     if not skip_settings:
-        merged_settings = merge_settings(_read_json(settings_path), json.loads(SETTINGS_TEMPLATE.read_text()))
+        merged_settings = merge_settings(
+            _read_json(settings_path),
+            json.loads(SETTINGS_TEMPLATE.read_text()),
+            home=home,
+        )
         if dry_run:
             print(f"Would update {settings_path}")
         else:
@@ -257,7 +348,9 @@ def main() -> None:
     sync_parser.add_argument("--home", type=Path, default=Path.home())
     args = parser.parse_args()
     if args.action == "sync":
-        sync_antigravity(args.home, dry_run=args.dry_run, skip_plugins=args.skip_plugins, skip_settings=args.skip_settings)
+        sync_antigravity(
+            args.home, dry_run=args.dry_run, skip_plugins=args.skip_plugins, skip_settings=args.skip_settings
+        )
         return
     extra = () if args.action == "install" else ("--strict",)
     _run_agy_batch(args.plugins, args.action, *extra, env=agy_env())

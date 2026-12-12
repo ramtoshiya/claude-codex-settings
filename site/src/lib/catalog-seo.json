@@ -1,5 +1,9 @@
 {
   "plugins": {
+    "capture": {
+      "title": "Capture walkthroughs and screenshots for GitHub",
+      "description": "Plan product walkthroughs, record and edit demos, and annotate screenshots. Set up Cirro once, then capture and edit offline."
+    },
     "heroui-skills": {
       "title": "HeroUI skills for React and React Native",
       "description": "Build and theme HeroUI interfaces for web and mobile, and migrate existing React applications from HeroUI v2 to v3."
@@ -11,10 +15,6 @@
     "typescript-skills": {
       "title": "TypeScript type safety and coding practices",
       "description": "Write and review TypeScript with guidance on type safety, discriminated unions and boundary validation. Explore practical patterns and examples."
-    },
-    "aeo": {
-      "title": "Answer engine optimization for product discovery",
-      "description": "Use answer engine optimization (AEO) to improve product discovery in AI search. Turn buyer questions and citation evidence into a focused content strategy."
     },
     "code-review": {
       "claudeCode": false,
@@ -65,11 +65,11 @@
     },
     "react-skills": {
       "title": "React, Next.js and React Native development skills",
-      "description": "Build and review React, Next.js and React Native apps. Apply guidance for component composition, rendering performance, view transitions and web accessibility."
+      "description": "Build and review React, Next.js and React Native apps. Apply guidance for component composition, rendering performance and view transitions."
     },
     "agent-browser": {
-      "title": "Browser automation, UI QA and API client skills",
-      "description": "Drive websites and Electron apps with agent-browser. Run browser QA, capture evidence and derive standalone API clients from recorded website workflows."
+      "title": "Browser automation, exploratory testing and API clients",
+      "description": "Drive websites and Electron apps with agent-browser. Dogfood web apps for UX bugs and derive standalone API clients from recorded browser traffic."
     },
     "frontend-design-skills": {
       "title": "Frontend design, UI testing and writing skills",
@@ -102,10 +102,6 @@
     "modern-web-guidance": {
       "title": "Browser platform and Chrome extension skills",
       "description": "Find browser compatibility and accessibility guidance or build Manifest V3 extensions with the GoogleChrome guides and pinned lookup CLI."
-    },
-    "web-performance-skills": {
-      "title": "Audit Core Web Vitals and website performance",
-      "description": "Investigate website loading and interaction performance with Core Web Vitals and Chrome DevTools. Measure bottlenecks and verify the effect of changes."
     },
     "openobserve-skills": {
       "title": "OpenObserve log search and dashboard API skills",
@@ -168,12 +164,12 @@
       "description": "Bring Overleaf review comments into a Git tracked LaTeX project. Apply source edits, address feedback and configure the authenticated review workflow."
     },
     "seo-skills": {
-      "title": "SEO audits, structured data and site planning skills",
-      "description": "Audit search metadata and crawl signals, plan useful pages and review JSON-LD. Connect page content, site architecture and internal links with SEO guidance."
+      "title": "SEO, AI search (AEO), schema and site planning skills",
+      "description": "Audit search metadata and crawl signals, improve AI search visibility, plan useful pages, validate JSON-LD and structure site links cleanly."
     },
     "openship-skills": {
       "title": "OpenShip deployment and app configuration skills",
-      "description": "Deploy apps with the OpenShip CLI and configure repositories through openship.json. Investigate builds and manage domains, storage, backups and upgrades."
+      "description": "Deploy apps through OpenShip MCP and configure repositories through openship.json. Investigate builds and manage domains, storage, backups and upgrades."
     },
     "test-audit": {
       "title": "Review test quality and remove duplicate coverage",
@@ -185,15 +181,15 @@
     },
     "qa": {
       "title": "Run real app journeys with reusable QA tooling",
-      "description": "Set up and run tracked QA journeys for websites, browser extensions, Android apps and backends. Verify user workflows with saved sessions and failure evidence."
+      "description": "Set up and run UI regressions and QA journeys for websites, extensions, Android apps and backends. Verify workflows with saved sessions and clear evidence."
     },
     "remote-mcp-skills": {
       "title": "Build and audit MCP-native remote servers and apps",
       "description": "Design MCP-native web apps with stateless HTTP, OAuth 2.1, Skills over MCP, async tasks, elicitation, and interactive views. Run static build checks."
     },
     "compliance": {
-      "title": "Security, privacy, and Google CASA Tier 2 compliance audits",
-      "description": "Audit web and OAuth apps for CASA Tier 2 controls, OWASP response headers, secret leaks, vulnerabilities, containers, and privacy policy disclosures."
+      "title": "Security, privacy, Google CASA AL1 and Zoom review audits",
+      "description": "Audit web and OAuth apps for Google CASA AL1, Zoom App Marketplace review, security headers, secret leaks, vulnerabilities, containers, and legal pages."
     },
     "reusable-app-components": {
       "title": "Reusable app authentication, emails and support chat",
@@ -253,11 +249,6 @@
       "description": "Format agent replies with short steps, visible progress and low friction starts. Use this skill to reduce reading effort and support limited working memory.",
       "related": ["humanize/humanize", "frontend-design-skills/writing-guidelines"]
     },
-    "aeo/aeo": {
-      "title": "Answer engine optimization and AI discovery skill",
-      "description": "Use answer engine optimization (AEO) to help buyers discover your product in AI answers. Plan content from buyer questions and track citations.",
-      "related": ["seo-skills/seo-audit", "seo-skills/programmatic-seo"]
-    },
     "agent-browser/agent-browser": {
       "title": "Agent browser automation skill for websites",
       "description": "Navigate websites, fill forms, inspect pages and capture screenshots with agent-browser. Follow a snapshot based workflow with named browser sessions.",
@@ -276,17 +267,12 @@
     "agent-browser/electron": {
       "title": "Electron desktop app automation skill",
       "description": "Control Electron apps through Chrome DevTools Protocol with agent-browser. Inspect screens, interact with controls and verify desktop app workflows.",
-      "related": ["agent-browser/agent-browser", "agent-browser/ui-regression"]
-    },
-    "agent-browser/ui-regression": {
-      "title": "Browser UI and extension regression testing skill",
-      "description": "Verify website and extension workflows with real browser evidence. Check actions, recovery, localization and accessibility after a release or UI change.",
-      "related": ["agent-browser/dogfood", "qa/run-qa", "frontend-design-skills/frontend-testing-debugging"]
+      "related": ["agent-browser/agent-browser", "qa/ui-regression"]
     },
     "agent-browser/webmcp-gen": {
       "title": "Build and validate WebMCP page tools",
       "description": "Expose website workflows as experimental WebMCP tools. Generate page tooling and validate that tool actions behave like the existing user interface.",
-      "related": ["agent-browser/derive-client", "agent-browser/ui-regression"]
+      "related": ["agent-browser/derive-client", "qa/ui-regression"]
     },
     "anthropic-office-skills/docx": {
       "title": "Anthropic Word document creation and editing skill",
@@ -319,9 +305,19 @@
       "related": ["azure-tools/azure-usage"]
     },
     "compliance/casa-audit": {
-      "title": "Audit OAuth web apps for Google CASA Tier 2",
-      "description": "Run deterministic HTTP header, secret hygiene, dependency vulnerability, container, and Google Limited Use checks before CASA Tier 2 review.",
-      "related": ["qa/run-qa", "remote-mcp-skills/remote-mcp", "modern-web-guidance/modern-web-guidance"]
+      "title": "Audit OAuth web apps for Google CASA AL1",
+      "description": "Run deterministic HTTP header, secret hygiene, dependency vulnerability, container, and Google Limited Use checks before CASA AL1 review.",
+      "related": ["compliance/zoom-app-publish", "qa/run-qa", "remote-mcp-skills/remote-mcp"]
+    },
+    "compliance/google-oauth-verification-demo": {
+      "title": "Record a Google OAuth verification demo",
+      "description": "Record Google consent screens and the features that use each scope. Protect personal details and verify the reviewer can play the unlisted video.",
+      "related": ["compliance/casa-audit", "agent-browser/agent-browser"]
+    },
+    "compliance/zoom-app-publish": {
+      "title": "Prepare and submit a Zoom App Marketplace listing",
+      "description": "Diagnose external Zoom OAuth failures, verify root legal URLs and data rights disclosures, rotate secrets safely, and complete Technical Design review.",
+      "related": ["compliance/casa-audit", "compliance/google-oauth-verification-demo", "qa/run-qa"]
     },
     "cloudflare-skills/agents-sdk": {
       "title": "Cloudflare Agents SDK development skill",
@@ -401,7 +397,7 @@
     "cloudflare-skills/web-perf": {
       "title": "Cloudflare website performance audit skill",
       "description": "Diagnose website loading and interaction performance with Cloudflare guidance. Review Core Web Vitals, Lighthouse findings and the causes of slow pages.",
-      "related": ["web-performance-skills/web-performance-optimization", "cloudflare-skills/workers-profiling"]
+      "related": ["seo-skills/seo-audit", "cloudflare-skills/workers-profiling"]
     },
     "cloudflare-skills/workers-best-practices": {
       "title": "Cloudflare Workers code review and development skill",
@@ -433,6 +429,21 @@
       "description": "Get a Fable second opinion on a plan or difficult implementation. Review its findings against source and tests before changing the primary approach.",
       "related": ["codex-advisor/codex-advisor", "simplify/simplify"]
     },
+    "frontend-design-skills/json-render-core": {
+      "title": "JSON catalogs for interactive AI responses",
+      "description": "Define the components an AI response can show, the data each accepts and the actions a user can take.",
+      "related": ["frontend-design-skills/json-render-react", "frontend-design-skills/json-render-react-native"]
+    },
+    "frontend-design-skills/json-render-react": {
+      "title": "Render interactive AI responses in React",
+      "description": "Connect a json-render catalog to React components, handle user actions and render streamed specs on the web.",
+      "related": ["frontend-design-skills/json-render-core", "frontend-design-skills/json-render-react-native"]
+    },
+    "frontend-design-skills/json-render-react-native": {
+      "title": "Render interactive AI responses in React Native",
+      "description": "Map a json-render catalog to native controls and handle user actions in React Native and Expo apps.",
+      "related": ["frontend-design-skills/json-render-core", "frontend-design-skills/json-render-react"]
+    },
     "frontend-design-skills/product-ui-design": {
       "title": "Product UI design and UX polish skill",
       "description": "Design clear product flows and polished controls, create app design rules, and inspect desktop, mobile and theme views with accurate assets.",
@@ -445,17 +456,17 @@
     "frontend-design-skills/anthropic-frontend-design": {
       "title": "Download the Anthropic frontend design skill",
       "description": "Pick a distinct visual direction, typography and layout for a new or reshaped interface, and avoid choices that read as templated defaults.",
-      "related": ["frontend-design-skills/writing-guidelines", "react-skills/web-design-guidelines"]
+      "related": ["frontend-design-skills/writing-guidelines", "frontend-design-skills/product-ui-design"]
     },
     "frontend-design-skills/frontend-testing-debugging": {
       "title": "Frontend UI debugging and responsive testing skill",
       "description": "Debug rendered frontend changes with browser evidence and reference screenshots. Check responsive layouts and reuse project QA journeys where available.",
-      "related": ["agent-browser/ui-regression", "qa/run-qa"]
+      "related": ["qa/ui-regression", "qa/run-qa"]
     },
     "frontend-design-skills/openai-frontend-design": {
       "title": "Download the OpenAI frontend design skill",
       "description": "Build new pages, dashboards and hero sections from generated concept images, then implement them faithfully and verify the result in a browser.",
-      "related": ["frontend-design-skills/frontend-testing-debugging", "react-skills/web-design-guidelines"]
+      "related": ["frontend-design-skills/frontend-testing-debugging", "frontend-design-skills/product-ui-design"]
     },
     "frontend-design-skills/writing-guidelines": {
       "title": "Apply writing guidelines with an agent skill",
@@ -476,6 +487,46 @@
       "title": "Babysit GitHub pull requests through CI and reviews",
       "description": "Monitor open pull request checks, diagnose CI failures, address review threads and handle merge conflicts without polling loops until green.",
       "related": ["github-dev/resolve-pr-comments", "github-dev/review-pr"]
+    },
+    "capture/capture-demo-video": {
+      "title": "Record a product walkthrough for a pull request",
+      "description": "Capture a real browser or app workflow, keep each visible result readable, and collect synchronized pointer events when the recorder supports them.",
+      "related": ["capture/create-demo-video", "capture/cirro-setup"]
+    },
+    "capture/capture-screenshot": {
+      "title": "Capture and annotate screenshots for GitHub review",
+      "description": "Show a real UI state or match two revisions for a comparison. Add focused highlights, captions, and redactions before sharing.",
+      "related": ["capture/share-demo-video", "github-dev/create-issue"]
+    },
+    "capture/check-auto-capture": {
+      "title": "Set your local pull request demo preference",
+      "description": "Choose whether to offer a demo for visible pull request changes, record a local draft automatically, or skip automatic suggestions.",
+      "related": ["capture/offer-pr-demo"]
+    },
+    "capture/cirro-setup": {
+      "title": "Install the pinned Cirro recorder for your system",
+      "description": "Verify and cache the matching Cirro archive for Linux, macOS, or Windows. Run recording and editing offline once setup is complete.",
+      "related": ["capture/capture-demo-video", "capture/capture-screenshot"]
+    },
+    "capture/create-demo-video": {
+      "title": "Edit a walkthrough with captions and a clear cursor",
+      "description": "Trim pauses, add captions or masks, and render an edited demo. Animate the pointer from synchronized input events when available.",
+      "related": ["capture/capture-demo-video", "capture/share-demo-video"]
+    },
+    "capture/offer-pr-demo": {
+      "title": "Offer a demo when a pull request changes the UI",
+      "description": "Choose whether a still or recording would help reviewers see the change. Follow the user's local choice before preparing a demo.",
+      "related": ["capture/check-auto-capture", "github-dev/create-pr"]
+    },
+    "capture/plan-demo": {
+      "title": "Plan a short walkthrough of a visible change",
+      "description": "Choose the starting view, the actions to record, and the visible result. Give reviewers enough time to understand what changed.",
+      "related": ["capture/capture-demo-video", "capture/capture-screenshot"]
+    },
+    "capture/share-demo-video": {
+      "title": "Attach a reviewed recording to a pull request",
+      "description": "Share a checked video or screenshot on the requested GitHub pull request or issue. Verify the uploaded media in its published destination.",
+      "related": ["github-dev/create-pr", "github-dev/create-issue"]
     },
     "github-dev/clean-gone-branches": {
       "title": "Clean local Git branches removed from remote",
@@ -705,7 +756,7 @@
     },
     "openship-skills/openship-deploy": {
       "title": "Deploy apps and manage OpenShip infrastructure",
-      "description": "Use the OpenShip CLI to deploy apps and investigate deployment failures. Manage domains, storage, backups and instance upgrades through the control plane.",
+      "description": "Use OpenShip MCP to deploy apps and investigate deployment failures. Manage domains, storage, backups and instance upgrades through the control plane.",
       "related": ["openship-skills/openship-config"]
     },
     "overleaf-skills/review-overleaf": {
@@ -748,7 +799,7 @@
       "description": "Verify web, extension, Android and native macOS workflows with tracked QA journeys. Keep real permission grants separate from unattended CI checks.",
       "related": [
         "qa/setup",
-        "agent-browser/ui-regression",
+        "qa/ui-regression",
         "frontend-design-skills/frontend-testing-debugging",
         "remote-mcp-skills/remote-mcp"
       ]
@@ -756,7 +807,12 @@
     "qa/setup": {
       "title": "Set up project QA journeys and integration tests",
       "description": "Create reusable QA journeys for websites, browser extensions, Android apps and backends. Define real user workflows and evidence for integration checks.",
-      "related": ["qa/run-qa", "test-audit/test-audit"]
+      "related": ["qa/run-qa", "qa/ui-regression", "test-audit/test-audit"]
+    },
+    "qa/ui-regression": {
+      "title": "Browser UI and extension regression testing skill",
+      "description": "Verify website and extension workflows with real browser evidence. Check actions, recovery, localization and accessibility after a release or UI change.",
+      "related": ["qa/run-qa", "agent-browser/dogfood", "frontend-design-skills/frontend-testing-debugging"]
     },
     "remote-mcp-skills/remote-mcp": {
       "title": "Build and audit MCP-native web apps over stateless HTTP",
@@ -799,15 +855,6 @@
         "react-skills/react-native-skills"
       ]
     },
-    "react-skills/web-design-guidelines": {
-      "title": "Web interface accessibility and design review skill",
-      "description": "Review interface code against Web Interface Guidelines. Check accessibility, interaction patterns and design details, then report actionable UI findings.",
-      "related": [
-        "react-skills/composition-patterns",
-        "react-skills/react-best-practices",
-        "react-skills/react-native-skills"
-      ]
-    },
     "reusable-app-components/app-auth": {
       "title": "Reusable app login, signup and password reset skill",
       "description": "Reuse tested email and Google sign in components with shared account contracts. Preserve selected actions through signup, recovery and same tab login.",
@@ -823,10 +870,15 @@
       "description": "Add themed OpenDesk chat with signed identity and ticket panels. Inspect chats, reply to tickets, update settings and sync AI knowledge via CLI, API or MCP.",
       "related": ["reusable-app-components/app-auth", "reusable-app-components/email-design"]
     },
+    "seo-skills/ai-search-seo": {
+      "title": "Answer engine and AI search visibility (AEO)",
+      "description": "Help buyers discover your product in AI answers. Plan content from buyer prompts, verify citations, and track unprompted mentions.",
+      "related": ["seo-skills/seo-audit", "seo-skills/programmatic-seo"]
+    },
     "seo-skills/programmatic-seo": {
       "title": "Plan useful programmatic SEO pages at scale",
       "description": "Assess whether a data set can support useful search pages. Choose page patterns, unique content, internal links and checks before publishing at scale.",
-      "related": ["seo-skills/site-architecture", "seo-skills/schema", "aeo/aeo"]
+      "related": ["seo-skills/site-architecture", "seo-skills/schema", "seo-skills/ai-search-seo"]
     },
     "seo-skills/schema": {
       "title": "JSON-LD schema and structured data review skill",
@@ -836,7 +888,7 @@
     "seo-skills/seo-audit": {
       "title": "Audit website SEO, metadata and crawl signals",
       "description": "Review crawl access, page metadata, content and site structure in priority order. Separate observed SEO evidence from indexing and ranking claims.",
-      "related": ["seo-skills/site-architecture", "web-performance-skills/web-performance-optimization"]
+      "related": ["seo-skills/site-architecture", "cloudflare-skills/web-perf"]
     },
     "seo-skills/site-architecture": {
       "title": "Plan SEO site architecture and internal links",
@@ -986,17 +1038,12 @@
     "modern-web-guidance/modern-web-guidance": {
       "title": "Modern web platform guidance and compatibility lookup",
       "description": "Search for browser behavior, accessibility and CSS fallback guidance when making an implementation decision.",
-      "related": ["react-skills/web-design-guidelines", "frontend-design-skills/frontend-testing-debugging"]
+      "related": ["frontend-design-skills/product-ui-design", "frontend-design-skills/frontend-testing-debugging"]
     },
     "modern-web-guidance/chrome-extensions": {
       "title": "Manifest V3 Chrome extension development",
       "description": "Build and publish browser extensions with guidance on content scripts, service workers, permissions and Chrome Web Store submissions.",
-      "related": ["agent-browser/ui-regression"]
-    },
-    "web-performance-skills/web-performance-optimization": {
-      "title": "Core Web Vitals and website performance audit skill",
-      "description": "Audit loading and interaction performance using current web metrics guidance. Investigate Lighthouse findings and measure changes to Core Web Vitals.",
-      "related": ["cloudflare-skills/web-perf", "seo-skills/seo-audit"]
+      "related": ["qa/ui-regression"]
     },
     "designmd-skills/design-md": {
       "title": "Author and audit DESIGN.md design systems",

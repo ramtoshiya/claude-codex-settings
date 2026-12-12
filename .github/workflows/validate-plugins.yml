@@ -78,7 +78,7 @@ jobs:
         run: |
           bash .github/scripts/sync-modern-web-guidance.sh
           test -z "$(git status --porcelain -- plugins/modern-web-guidance)"
-          node --test plugins/modern-web-guidance/tests/guidance.test.mjs plugins/github-dev/tests/verify-staged.test.mjs
+          node --test plugins/modern-web-guidance/tests/guidance.test.mjs plugins/github-dev/tests/verify-staged.test.mjs plugins/github-dev/tests/require-skill.test.mjs plugins/github-dev/tests/visual-proof.test.mjs
 
       - name: Test SEO audit and local packaging
         run: |
@@ -88,8 +88,8 @@ jobs:
       - name: Test test-audit surfacing and compliance audits
         run: node --test plugins/test-audit/tests/*.test.mjs plugins/compliance/tests/*.test.mjs plugins/remote-mcp-skills/tests/*.test.mjs plugins/designmd-skills/tests/*.test.mjs plugins/designmd-skills/skills/extract-design-md/tests/*.test.mjs
 
-      - name: Test frontend skill sync keeps repo-owned guidance
-        run: node --test .github/scripts/test_frontend_skills_sync.mjs
+      - name: Test frontend skill sync and UI-slop auditor
+        run: node --test .github/scripts/test_frontend_skills_sync.mjs plugins/frontend-design-skills/tests/*.test.mjs
 
       - name: Test SwiftUI source checks
         run: node --test plugins/swift-skills/skills/swiftui-audit/tests/swiftui-audit.test.mjs
@@ -106,7 +106,8 @@ jobs:
         run: |
           npm ci --prefix plugins/qa --ignore-scripts
           chrome=$(command -v google-chrome)
-          QA_BROWSER_EXECUTABLE="$chrome" npm test --prefix plugins/qa
+          node plugins/qa/node_modules/playwright-core/cli.js install --with-deps webkit
+          QA_WEBKIT=1 QA_BROWSER_EXECUTABLE="$chrome" npm test --prefix plugins/qa
 
       - name: Test Antigravity reference packaging
         run: python .github/scripts/test_antigravity.py

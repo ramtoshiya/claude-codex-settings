@@ -22,9 +22,9 @@ Ask yourself: "What can I delete instead of add, and does this trace to what was
 - Before committing to an approach, and after two failed attempts at the same problem, get a second opinion with `/codex-advisor` if installed.
 - Prefer editing existing files, and check related code for consistency. Never create docs (*.md, README) unless asked. Keep verified findings in tracked AGENTS.md, CLAUDE.md or skill files, not tool memory.
 - Prefer `rg` over `grep`.
-- Use `writing-guidelines` for docs or UI copy, `humanize` to remove machine-written phrasing, and `anthropic-frontend-design` or `openai-frontend-design` when creating or reshaping a UI.
+- Use `writing-guidelines` for docs or UI copy, `humanize` to remove machine-written phrasing, and `anthropic-frontend-design` or `openai-frontend-design` when creating or reshaping a UI. When building Ask AI or automated chat interfaces, use `json-render-core` with `json-render-react` or `json-render-react-native` for controls that make choosing, comparing, or acting easier. Use plain text when reading is enough.
 - For SwiftUI changes use `swift-skills:swiftui-best-practices`, for focused source checks use `swift-skills:swiftui-audit`, and for signing, notarization or Sparkle use `swift-skills:macos-release`.
-- For SEO, Google Analytics, and Search Console, use `seo-skills` (`seo-audit`, `site-architecture`, `programmatic-seo`, `schema`) or `google-telemetry` (`google-telemetry`, `setup`).
+- For SEO, Google Analytics, and Search Console, use `seo-skills` (`seo-audit`, `ai-search-seo`, `site-architecture`, `programmatic-seo`, `schema`) or `google-telemetry` (`google-telemetry`, `setup`).
 - Design and build web apps MCP-natively with `remote-mcp-skills` (`remote-mcp` skill): plan workflow tools, MCP Apps views, Skills over MCP, async Tasks, Elicitation, and `subscriptions/listen` or progress notifications alongside core features, then audit before release.
 - **Keep users out of the machinery.** In apps you build and in your own work, connect, repair, sync and resume automatically, and keep the user's selection across every step. Show a prompt, popup, permission request or input only when the user must act, label it as that action (Connect) rather than a warning or permission, and never ask for something you can find out: inspect state, source and logs and test it yourself, then ask only for the smallest distinguishing step.
 
@@ -43,6 +43,8 @@ Ask yourself: "What can I delete instead of add, and does this trace to what was
 ### GitHub CLI
 
 Use `gh` CLI for all GitHub interactions. Never clone repositories to read code.
+
+When `CODEX_SANDBOX_NETWORK_DISABLED=1` or `gh` reports that a DNS socket is blocked, run the specific GitHub command with the tool's reviewed network access. Verify the active account with `gh api user --jq .login` before refreshing credentials. `gh auth status` can report an invalid token when the sandbox blocks DNS.
 
 - **Read file from repo**: `gh api repos/{owner}/{repo}/contents/{path} -q .content | base64 -d`
 - **Search code**: `gh search code "query" --repo {owner}/{repo}` or `gh search code "query" --language python`
@@ -69,7 +71,7 @@ For full Python guidelines, install and enable the `python-skills` plugin (`pyth
 
 ### Commit Messages
 
-- Run the `/simplify` skill on the staged diff before every commit, docs-only commits included, as four parallel review agents, never inline. Before pushing to or merging into `main`, also run `/code-review high --fix` on all commits not yet on `main` (`git diff origin/main...HEAD`). Local and branch commits don't need it.
+- Run the `/simplify` skill on the staged diff before every commit, docs-only commits included, as four parallel review agents, never inline. Before pushing to or merging into `main`, also run `/code-review high --fix` on all commits not yet on `main` (`git diff origin/main...HEAD`). Local branch commits don't need it.
 - Format: `{type}: brief description` or `{type}(scope): brief description` (aim for <= 50 chars header)
 - Optional second line: 1 sentence with findings/motivation
 - Types: `feat`, `fix`, `refactor`, `docs`, `style`, `test`, `build`, `chore`, `perf`, `ci`, `revert`
@@ -79,10 +81,11 @@ For full Python guidelines, install and enable the `python-skills` plugin (`pyth
 
 ### Pull Requests
 
-- PR titles: start with a capitalized verb and name concrete behavior, adding a Conventional Commits prefix (`fix: ...`) only when the repo squash-merges
+- PR titles: follow the Title rule in `github-dev:create-pr`
 - Analyze ALL commits with `git diff <base-branch>...HEAD`, not just latest
 - PR body: concise trigger, actual/expected behavior, fix, and verified results written via `--body-file`. Strip template HTML comments and redact tokens, `file://` URIs, and personal home paths
 - Include completed checks and material limits, not future test plans or changed file lists. Attach Before/After visuals via `gh --attach` (`gh >= 2.99.0`), never committed assets or release uploads, and preserve existing media and bot context when editing
+- Run `/code-review high --fix` on every PR, whatever its base, and list each review run in Verification, both per `github-dev:create-pr`
 - Self-assign with `-a @me`
 - Find reviewers: `gh pr list --repo <owner>/<repo> --author @me --limit 5`
 
