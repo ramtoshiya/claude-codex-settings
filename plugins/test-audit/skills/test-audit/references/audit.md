@@ -14,6 +14,7 @@ contract. Audit existing matches:
 - Scroll tests that move the page with script and never check wheel or swipe access to the first and last actions. A width check can pass with a clipped composer. A phone viewport in Chromium leaves WebKit behavior unverified.
 - Sign-in tests that accept the final URL alone when a direct return is required. Inspect the first destination to catch an intermediate login screen.
 - Journeys that check only whether a control appears and miss the result, such as a download's saved filename or the page sign-in returns to.
+- Exclusion tests and contributor-doc "must never" rules that do not name the precondition blocking them.
 - Assertion-free probes, self-comparisons, identity copiers, subject-generated
   expected values.
 - Copied inventories/manifests/export lists; exact source/import/string greps.
@@ -29,6 +30,7 @@ contract. Audit existing matches:
 
 ## Retention bar
 
+- Keep sound [structural and anti-drift contract tests](../SKILL.md#structural-and-anti-drift-contract-tests).
 - Keep independent public API, SDK, protocol, config, migration, storage,
   security, platform, default, prompt-byte, generated cross-language, package,
   release, architecture contracts. Keep observable ordering + credible regressions.

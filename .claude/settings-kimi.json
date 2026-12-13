@@ -206,6 +206,7 @@
   "enabledPlugins": {
     "heroui-skills@claude-settings": true,
     "typescript-skills@claude-settings": true,
+    "apple-app-skills@claude-settings": true,
     "reusable-app-components@claude-settings": true,
     "qa@claude-settings": true,
     "remote-mcp-skills@claude-settings": true,
@@ -213,6 +214,7 @@
     "intelligent-compact@claude-settings": false,
     "github-dev@claude-settings": true,
     "capture@claude-settings": true,
+    "onepassword-skills@claude-settings": true,
     "humanize@claude-settings": true
   },
   "extraKnownMarketplaces": {

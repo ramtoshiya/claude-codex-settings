@@ -37,6 +37,8 @@ Before adding test, answer:
 - Fixtures must not fabricate owner receipts/order or claim persistence path
   never writes.
 - Negative controls must fail at intended guard; names must match exercised behavior.
+- Tests asserting a feature is off or excluded for a case must name the blocking
+  precondition (name or adjacent comment), so lifting it fails the test.
 - Auditing candidates: use [full checklist](references/audit.md#junk-patterns).
 
 ## Retention bar
@@ -47,6 +49,20 @@ Before adding test, answer:
 - Source inspection must survive identifier-only refactors and guard independent
   user-facing contract.
 - Baseline failures may be bugs to repair, not tests to delete.
+
+## Structural and anti-drift contract tests
+
+- Keep architectural guards that stop a retired surface or cross-layer drift
+  from returning: retired-surface tombstones, exhaustive allow/deny
+  classification maps, single-seam AST checks, registry-to-QA or
+  registry-to-doc parity tests. They own a contract, unlike copied inventories
+  or source greps.
+- Each guard must:
+  - Assert a non-zero scanned file count (`scanned > 0`), so a walk that skips
+    its root (`.`) or an empty glob fails.
+  - Compare against canonical exported symbols, never a duplicated hardcoded list.
+  - Keep exemptions narrow: tests and historical migrations only.
+  - Name the canonical replacement in each tombstone.
 
 ## Audit and validation
 

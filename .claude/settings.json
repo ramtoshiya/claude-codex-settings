@@ -285,6 +285,7 @@
   "enabledPlugins": {
     "heroui-skills@claude-settings": true,
     "swift-skills@claude-settings": true,
+    "apple-app-skills@claude-settings": true,
     "typescript-skills@claude-settings": true,
     "reusable-app-components@claude-settings": true,
     "qa@claude-settings": true,
@@ -299,6 +300,7 @@
     "seo-skills@claude-settings": true,
     "github-dev@claude-settings": true,
     "capture@claude-settings": true,
+    "onepassword-skills@claude-settings": true,
     "google-telemetry@claude-settings": true,
     "ultralytics-dev@claude-settings": true,
     "codex-advisor@claude-settings": true,

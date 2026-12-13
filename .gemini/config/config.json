@@ -3,6 +3,9 @@
     "agent-browser": {
       "enabled": true
     },
+    "apple-app-skills": {
+      "enabled": true
+    },
     "capture": {
       "enabled": true
     },
@@ -37,6 +40,9 @@
       "enabled": true
     },
     "modern-web-guidance": {
+      "enabled": true
+    },
+    "onepassword-skills": {
       "enabled": true
     },
     "openai-office-skills": {

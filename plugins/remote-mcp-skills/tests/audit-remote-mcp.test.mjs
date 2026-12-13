@@ -551,7 +551,7 @@ test("live probing passes compliant mock servers across base URL, /mcp, and cust
   for (const targetUrl of [baseUrl, `${baseUrl}/mcp`, `${baseUrl}/v1/mcp`]) {
     const report = await runRemoteMcpAuditAsync({ url: targetUrl, timeoutMs: 3000 });
     assert.equal(report.passed, true, `expected pass for ${targetUrl}`);
-    assert.equal(report.counts.pass, 7);
+    assert.equal(report.counts.pass, 8);
     assert.equal(report.counts.warn, 0);
     assert.equal(report.counts.fail, 0);
     assert.deepEqual(report.actions, []);
@@ -560,7 +560,7 @@ test("live probing passes compliant mock servers across base URL, /mcp, and cust
   const cliJson = await runCli(["--url", baseUrl, "--timeout-ms", "3000", "--json"]);
   assert.equal(cliJson.status, 0);
   const parsed = JSON.parse(cliJson.stdout);
-  assert.equal(parsed.counts.pass, 7);
+  assert.equal(parsed.counts.pass, 8);
   assert.equal(parsed.findings.find(({ id }) => id === "live-server-info-icons").status, "SKIP");
   assert.equal(parsed.passed, true);
 
@@ -926,7 +926,11 @@ async function startFakeMcp(t, { tools = GOOD_TOOLS, instructions = "Short instr
       let result;
       let rpcError;
       let rawOverride;
-      if (rpc.method === "server/discover" && discover) {
+      const nameKey = { "tools/call": "name", "prompts/get": "name", "resources/read": "uri" }[rpc.method];
+      if (nameKey && req.headers["mcp-name"] !== rpc.params?.[nameKey]) {
+        statusCode = 400;
+        rpcError = { code: -32020, message: "Header mismatch: Mcp-Name" };
+      } else if (rpc.method === "server/discover" && discover) {
         result = { instructions, _meta: { "io.modelcontextprotocol/serverInfo": { name: "example", version: "1", icons: modernIcons } } };
       } else if (rpc.method === "initialize" && initialize) {
         result = { instructions, protocolVersion: "2025-11-25", serverInfo: { name: "example", version: "1", icons: legacyIcons } };
@@ -991,6 +995,7 @@ test("--token live mode passes a compliant tool surface, follows nextCursor, and
   assert.equal(calls[0].headers["mcp-protocol-version"], "2026-07-28");
   assert.equal(calls[0].headers["mcp-method"], "tools/list");
   assert.equal(calls[1].params.cursor, "2");
+  assert.deepEqual(calls.slice(2).map((r) => r.headers["mcp-name"]), calls.slice(2).map((r) => r.params.name));
   assert.equal(calls[2].params.name, "__audit_nonexistent_tool__");
   assert.equal(calls[3].params.name, "acme_show_invoice");
   assert.equal(calls[4].params.name, "acme_list_invoices");
@@ -1032,6 +1037,109 @@ test("authenticated icon checks report unavailable first icons and tolerate unsu
     assert.equal(finding.status, status);
     assert.match(finding.detail, detail);
     assert.ok(!JSON.stringify(finding).includes(TOKEN));
+  }
+});
+
+test("live-icon-resilience checks redirects, caching, inline URIs, deduplication, SKIP, and discovery+asset latency", async (t) => {
+  const inlineIcon = `data:image/png;base64,${PNG_1X1.toString("base64")}`;
+
+  // 1. Direct 200 + positive max-age (with s-maxage=0 & qualified no-cache="Set-Cookie") + inline icon skips asset fetch -> PASS
+  {
+    let extraRequests = 0;
+    const { baseUrl } = await startFakeMcp(t, {
+      modernIcons: [{ src: inlineIcon }],
+      legacyIcons: [{ src: inlineIcon }],
+      publicAsset(pathname, _req, res) {
+        if (pathname === "/favicon.ico") {
+          res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": 'public, max-age=86400, s-maxage=0, no-cache="Set-Cookie", x-no-store' }).end(PNG_1X1);
+          return true;
+        }
+        if (pathname.endsWith(".png")) extraRequests++;
+        return false;
+      },
+    });
+    const findings = await auditLiveEndpoint({ url: baseUrl, token: TOKEN, iconBudgetMs: 1000 });
+    assert.equal(findings.find(({ id }) => id === "live-icon-resilience").status, "PASS");
+    assert.equal(extraRequests, 0);
+  }
+
+  // 2. When no public or advertised icon succeeds compatibility checks -> SKIP
+  {
+    const { baseUrl } = await startFakeMcp(t, {
+      discover: false,
+      initialize: false,
+      publicAsset() { return false; },
+    });
+    const findings = await auditLiveEndpoint({ url: baseUrl, iconBudgetMs: 1000 });
+    assert.equal(findings.find(({ id }) => id === "live-public-favicon").status, "WARN");
+    assert.equal(findings.find(({ id }) => id === "live-icon-resilience").status, "SKIP");
+  }
+
+  // 3. Multi-hop favicon redirect + shared URL across /favicon.ico, server/discover, and initialize deduplicate asset checks
+  {
+    let slowIcon = false;
+    const { baseUrl } = await startFakeMcp(t, {
+      modernIcons: [{ src: "/favicon.ico" }],
+      legacyIcons: [{ src: "/favicon.ico" }],
+      publicAsset(pathname, _req, res) {
+        if (pathname === "/favicon.ico") {
+          res.writeHead(301, { Location: "/hop2" }).end();
+          return true;
+        }
+        if (pathname === "/hop2") {
+          res.writeHead(302, { Location: "/icon.png" }).end();
+          return true;
+        }
+        if (pathname === "/icon.png") {
+          const finish = () => res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": 'public, max-age="0", no-cache' }).end(PNG_1X1);
+          if (slowIcon) setTimeout(finish, 30);
+          else finish();
+          return true;
+        }
+        return false;
+      },
+    });
+    const findings = await auditLiveEndpoint({ url: baseUrl, token: TOKEN, iconBudgetMs: 1000 });
+    assert.equal(findings.find(({ id }) => id === "live-public-favicon").status, "PASS");
+    const resilience = findings.find(({ id }) => id === "live-icon-resilience");
+    assert.equal(resilience.status, "WARN");
+    assert.equal(resilience.detail.match(/2 redirect hops/g)?.length, 1);
+    assert.equal(resilience.detail.match(/disables caching/g)?.length, 1);
+
+    // Slow hop accumulation + runRemoteMcpAuditAsync forwarding iconBudgetMs
+    slowIcon = true;
+    const report = await runRemoteMcpAuditAsync({ url: baseUrl, token: TOKEN, iconBudgetMs: 20 });
+    const slowResilience = report.findings.find(({ id }) => id === "live-icon-resilience");
+    assert.match(slowResilience.detail, /\/favicon\.ico took \d+ms \(> 20ms budget/);
+    assert.match(slowResilience.detail, /server\/discover icon took \d+ms \(> 20ms budget/);
+    assert.match(slowResilience.detail, /initialize icon took \d+ms \(> 20ms budget/);
+  }
+
+  // 4. Uncacheable max-age=00 and no-store on serverInfo icon + slow discovery RPC even for inline icon -> WARN
+  {
+    const { baseUrl } = await startFakeMcp(t, {
+      modernIcons: [{ src: "/icon.png" }],
+      legacyIcons: [{ src: inlineIcon }],
+      publicAsset(pathname, _req, res) {
+        if (pathname === "/favicon.ico") {
+          res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "no-store, max-age=00" }).end(PNG_1X1);
+          return true;
+        }
+        if (pathname === "/icon.png") {
+          setTimeout(() => {
+            res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "no-cache" }).end(PNG_1X1);
+          }, 30);
+          return true;
+        }
+        return false;
+      },
+    });
+    const findings = await auditLiveEndpoint({ url: baseUrl, token: TOKEN, iconBudgetMs: 20 });
+    const resilience = findings.find(({ id }) => id === "live-icon-resilience");
+    assert.equal(resilience.status, "WARN");
+    assert.match(resilience.detail, /\/favicon\.ico disables caching/);
+    assert.match(resilience.detail, /server\/discover icon disables caching/);
+    assert.match(resilience.detail, /server\/discover icon took \d+ms \(> 20ms budget/);
   }
 });
 
@@ -1166,7 +1274,7 @@ test("--token live mode flags non-portable tool schemas independently and checks
   }
   assert.doesNotMatch(findings["live-tools-schema-portability"].detail, /acme_valid_nested/);
   assert.equal(findings["live-tools-error-contract"].status, "FAIL");
-  assert.match(findings["live-tools-error-contract"].detail, /returned HTTP 500 instead of 2xx JSON-RPC/);
+  assert.match(findings["live-tools-error-contract"].detail, /returned HTTP 500 instead of a JSON-RPC reply/);
   assert.match(findings["live-tools-error-contract"].detail, /leaked internal detail/);
 
   const remainingBad = await startFakeMcp(t, {
@@ -1182,6 +1290,25 @@ test("--token live mode flags non-portable tool schemas independently and checks
     assert.match(benignFindings["live-tools-schema-portability"].detail, new RegExp(name));
   }
   assert.equal(benignFindings["live-tools-error-contract"].status, "PASS");
+
+  const rejectsAtHttp = await startFakeMcp(t, {
+    callTool: (rpc) =>
+      rpc.params?.name === "__audit_nonexistent_tool__"
+        ? { status: 400, error: { code: -32602, message: "Unknown tool: __audit_nonexistent_tool__" } }
+        : { result: { isError: true, content: [{ type: "text", text: "Missing id." }] } },
+  });
+  const httpFindings = toolFindings(await auditLiveEndpoint({ url: rejectsAtHttp.baseUrl, token: TOKEN }));
+  assert.equal(httpFindings["live-tools-error-contract"].status, "PASS", httpFindings["live-tools-error-contract"].detail);
+
+  const leaksAtHttp = await startFakeMcp(t, {
+    callTool: (rpc) =>
+      rpc.params?.name === "__audit_nonexistent_tool__"
+        ? { status: 400, error: { code: -32602, message: "Error at /app/server.js:12:5" } }
+        : { result: { isError: true, content: [{ type: "text", text: "Missing id." }] } },
+  });
+  const leakFindings = toolFindings(await auditLiveEndpoint({ url: leaksAtHttp.baseUrl, token: TOKEN }));
+  assert.equal(leakFindings["live-tools-error-contract"].status, "FAIL");
+  assert.match(leakFindings["live-tools-error-contract"].detail, /leaked internal detail/);
 });
 
 test("--token live mode flags annotation, size, metadata, view, and field-wipe smells", async (t) => {

@@ -105,8 +105,8 @@ ln -sfn CLAUDE.md AGENTS.md # Codex, Cursor, Antigravity, Copilot
 <details>
 <summary><strong>capture</strong> - Record, edit, and share demos and annotated screenshots.</summary>
 
-| Claude Code | Codex CLI | Cursor | Antigravity CLI |
-| --- | --- | --- | --- |
+| Claude Code                                     | Codex CLI                                  | Cursor                                            | Antigravity CLI                                         |
+| ----------------------------------------------- | ------------------------------------------ | ------------------------------------------------- | ------------------------------------------------------- |
 | `claude plugin install capture@claude-settings` | `codex plugin add capture@claude-settings` | Run `agent`, enter `/plugin`, and install by name | `uv run .github/scripts/antigravity.py install capture` |
 
 ```bash
@@ -383,6 +383,39 @@ Review and audit SwiftUI changes, then verify Developer ID, notarization and Spa
 | [`swiftui-best-practices`](./plugins/swift-skills/skills/swiftui-best-practices/SKILL.md) | SwiftUI development and review guidance  | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/swiftui-best-practices.zip) |
 | [`swiftui-audit`](./plugins/swift-skills/skills/swiftui-audit/SKILL.md)                   | Find SwiftUI API and identity issues     | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/swiftui-audit.zip)          |
 | [`macos-release`](./plugins/swift-skills/skills/macos-release/SKILL.md)                   | Verify signing, notarization and updates | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/macos-release.zip)          |
+
+Pairs naturally with `apple-app-skills` for App Store and TestFlight releases.
+
+</details>
+
+<details>
+<summary><strong>apple-app-skills</strong> - Build, test, sign, and ship iOS and Mac apps to TestFlight and the App Store.</summary>
+
+Build and test Apple apps from the terminal, then sign, notarize and ship them with the `asc` App Store Connect command line tool.
+
+- Build, test and debug iOS and Mac apps on simulators, while keeping your project's own release scripts
+- Set up signing certificates and provisioning profiles, then archive and export builds
+- Roll out TestFlight betas, submit App Store releases and fix blocked submissions
+- Notarize Mac apps and disk images with `asc`
+
+| Claude Code                                              | Codex CLI                                           | Antigravity CLI                                                  |
+| -------------------------------------------------------- | --------------------------------------------------- | ---------------------------------------------------------------- |
+| `claude plugin install apple-app-skills@claude-settings` | `codex plugin add apple-app-skills@claude-settings` | `uv run .github/scripts/antigravity.py install apple-app-skills` |
+
+| Skill                                                                                                     | What it does                                   | Download                                                                                                          |
+| --------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| [`mobilebuildmcp-cli`](./plugins/apple-app-skills/skills/mobilebuildmcp-cli/SKILL.md)                     | Build, test, run and debug Apple apps          | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/mobilebuildmcp-cli.zip)           |
+| [`asc-cli-usage`](./plugins/apple-app-skills/skills/asc-cli-usage/SKILL.md)                               | Run App Store Connect commands with `asc`      | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/asc-cli-usage.zip)                |
+| [`asc-id-resolver`](./plugins/apple-app-skills/skills/asc-id-resolver/SKILL.md)                           | Find app, build, group and tester IDs          | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/asc-id-resolver.zip)              |
+| [`asc-signing-setup`](./plugins/apple-app-skills/skills/asc-signing-setup/SKILL.md)                       | Set up certificates and provisioning profiles  | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/asc-signing-setup.zip)            |
+| [`asc-xcode-build`](./plugins/apple-app-skills/skills/asc-xcode-build/SKILL.md)                           | Archive and export IPA or PKG builds           | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/asc-xcode-build.zip)              |
+| [`asc-build-lifecycle`](./plugins/apple-app-skills/skills/asc-build-lifecycle/SKILL.md)                   | Track build processing and clean up old builds | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/asc-build-lifecycle.zip)          |
+| [`asc-notarization`](./plugins/apple-app-skills/skills/asc-notarization/SKILL.md)                         | Notarize and staple Mac apps with `asc`        | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/asc-notarization.zip)             |
+| [`asc-release-flow`](./plugins/apple-app-skills/skills/asc-release-flow/SKILL.md)                         | Stage, upload and submit App Store releases    | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/asc-release-flow.zip)             |
+| [`asc-testflight-orchestration`](./plugins/apple-app-skills/skills/asc-testflight-orchestration/SKILL.md) | Send TestFlight betas to testers and groups    | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/asc-testflight-orchestration.zip) |
+| [`asc-submission-health`](./plugins/apple-app-skills/skills/asc-submission-health/SKILL.md)               | Diagnose blocked or stuck App Store reviews    | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/asc-submission-health.zip)        |
+
+Skills come from [rorkai/app-store-connect-cli-skills](https://github.com/rorkai/app-store-connect-cli-skills) and [getsentry/MobileBuildMCP](https://github.com/getsentry/MobileBuildMCP). Pairs naturally with `swift-skills`.
 
 </details>
 
@@ -1176,10 +1209,10 @@ Deploy applications to your own OpenShip instance with guidance drawn from its o
 
 **Skills** (ZIP for claude.ai, Claude Code, Cursor, Codex, VS Code):
 
-| Skill                                                                          | Description                                             | ZIP                                                                                                                                                                    |
-| ------------------------------------------------------------------------------ | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`openship-deploy`](./plugins/openship-skills/skills/openship-deploy/SKILL.md) | Deploy and operate OpenShip through MCP                | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/openship-deploy.zip) |
-| [`openship-config`](./plugins/openship-skills/skills/openship-config/SKILL.md) | Design and validate openship.json                       | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/openship-config.zip) |
+| Skill                                                                          | Description                             | ZIP                                                                                                                                                                    |
+| ------------------------------------------------------------------------------ | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`openship-deploy`](./plugins/openship-skills/skills/openship-deploy/SKILL.md) | Deploy and operate OpenShip through MCP | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/openship-deploy.zip) |
+| [`openship-config`](./plugins/openship-skills/skills/openship-config/SKILL.md) | Design and validate openship.json       | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/openship-config.zip) |
 
 References are tied to one upstream release. The two skills work together and can also be downloaded separately.
 
@@ -1364,6 +1397,34 @@ Pairs naturally with `frontend-design-skills`.
 
 </details>
 
+<details>
+<summary><strong>onepassword-skills</strong> - Manage logins, 2FA, and API keys across coding machines with 1Password.</summary>
+
+| Claude Code                                                | Codex CLI                                             | Cursor                                            | Antigravity CLI                                                    |
+| ---------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------ |
+| `claude plugin install onepassword-skills@claude-settings` | `codex plugin add onepassword-skills@claude-settings` | Run `agent`, enter `/plugin`, and install by name | `uv run .github/scripts/antigravity.py install onepassword-skills` |
+
+**Skills CLI**
+
+```bash
+npx skills add https://github.com/fcakyon/claude-codex-settings/tree/main/plugins/onepassword-skills --skill '*'
+```
+
+Manage browser logins, 2FA codes, `"sign in with"` SSO links, OAuth secrets, and API keys across Linux servers and macOS laptops from one shared 1Password `agent-vault` without printing raw credentials.
+
+- Set up `op` and read-only Service Accounts across Linux non-interactive shells, macOS `~/.zshenv`, LaunchAgents (`launchctl setenv`), and T3 Code secret providers.
+- Automate browser sign-ins and TOTP 2FA safely via in-memory reads and `stdin`, while organizing `agent-vault` with intact passkeys and cross-vault SSO targets.
+- Inject runtime secrets without `.env` copies using `op run` and `op inject` after pruning dead HTTP `401` and superseded tokens.
+
+**Skills** (ZIP for claude.ai, Claude Code, Cursor, Codex, VS Code):
+
+| Skill                                                                     | Description                                                             | ZIP                                                                                                                                                                             |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`setup`](./plugins/onepassword-skills/skills/setup/SKILL.md)             | Install `op`, configure Service Accounts across Linux/macOS and T3      | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/onepassword-skills-setup.zip) |
+| [`onepassword`](./plugins/onepassword-skills/skills/onepassword/SKILL.md) | Fill browser logins and 2FA, organize `agent-vault`, run `op run` flows | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/onepassword.zip)              |
+
+</details>
+
 ## Configuration
 
 <details>
@@ -1465,8 +1526,8 @@ Configuration in [`~/.codex/config.toml`](./.codex/config.toml):
 Configuration in [`.gemini/config/config.json`](./.gemini/config/config.json) and [`.gemini/antigravity-cli/settings.json`](./.gemini/antigravity-cli/settings.json):
 
 - **Mode & Sandbox**: `auto` mode with `proceed-in-sandbox`, terminal sandbox enabled, always-on alt-screen rendering, and desktop notifications
-- **Permissions**: allow rules for selected Git, GitHub CLI, search and developer commands and trusted URLs, plus `deny` rules blocking force pushes and `git rebase`
-- **Plugins**: curated Antigravity-compatible plugin set enabled in `.gemini/config/config.json` (`agent-browser`, `code-review`, `codex-advisor`, `compliance`, `fable-advisor`, `frontend-design-skills`, `github-dev`, `google-telemetry`, `heroui-skills`, `humanize`, `modern-web-guidance`, `openai-office-skills`, `python-skills`, `qa`, `remote-mcp-skills`, `reusable-app-components`, `seo-skills`, `simplify`, `swift-skills`, `typescript-skills`, `ultralytics-dev`)
+- **Permissions**: allow rules for selected Git, GitHub CLI, search and developer commands, trusted URLs, and reads of `~/.local/bin` and installed plugin skills, plus `deny` rules blocking force pushes and `git rebase`
+- **Plugins**: curated Antigravity-compatible plugin set enabled in `.gemini/config/config.json` (`agent-browser`, `apple-app-skills`, `code-review`, `codex-advisor`, `compliance`, `fable-advisor`, `frontend-design-skills`, `github-dev`, `google-telemetry`, `heroui-skills`, `humanize`, `modern-web-guidance`, `onepassword-skills`, `openai-office-skills`, `python-skills`, `qa`, `remote-mcp-skills`, `reusable-app-components`, `seo-skills`, `simplify`, `swift-skills`, `typescript-skills`, `ultralytics-dev`)
 - **Sync**: run `uv run .github/scripts/antigravity.py sync` to install the enabled plugins and merge settings into `~/.gemini` without removing existing local plugins or `trustedWorkspaces`
 
 </details>
