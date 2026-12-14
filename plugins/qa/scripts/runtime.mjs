@@ -19,6 +19,7 @@ import {withNetwork} from './network.mjs';
 import {createMediaChecks} from './media.mjs';
 import {emulateTouch, gestures, touchGesture} from './touch.mjs';
 import {assertScrollReachable} from './scroll.mjs';
+import {assertControlFit, assertInlineAlignment, assertLocaleFit, assertTextFit, overflow} from './layout.mjs';
 import {captureAudio} from './audio.mjs';
 
 export function privateDirectory(root, config) {
@@ -112,8 +113,11 @@ export async function openBrowser(config, stateDir, telemetry, extensionOverride
   });
   const sessionPath = path.join(stateDir, engine === 'webkit' ? 'session.webkit.json' : 'session.json');
   context.setDefaultTimeout(20000);
+  const telemetryRequests = new WeakSet();
+  context.qaTelemetryRequests = telemetryRequests;
   const patterns = config.telemetry?.urls || ['**://*.google-analytics.com/**', '**://*.analytics.google.com/g/collect*'];
   for (const pattern of patterns) await context.route(pattern, async route => {
+    telemetryRequests.add(route.request());
     telemetry.push(telemetryEvent(route.request().url(), route.request().postData()));
     await route.fulfill({status: 204, headers: {'access-control-allow-origin': route.request().headers().origin || '*', 'access-control-allow-credentials': 'true', 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'POST, GET, OPTIONS'}});
   });
@@ -193,43 +197,60 @@ export async function assertRequestBudget(page, optionsOrRun = {}, maybeRun, che
   return {totalRequests: captured.length, counts};
 }
 
-async function captureVisibleControls(page) {
+async function withDeadline(promise, ms, fallback) {
   let timer;
   try {
-    const labels = await Promise.race([
-      page.evaluate(() => {
-        const seen = new Set();
-        const out = [];
-        for (const el of document.querySelectorAll('button, a, [role="button"], [role="link"]')) {
-          const aria = el.getAttribute('aria-label');
-          if (!(aria || el.textContent || '').trim()) continue;
-          const style = getComputedStyle(el);
-          if (style.display === 'none' || style.visibility === 'hidden') continue;
-          const rect = el.getBoundingClientRect();
-          if (rect.width <= 0 || rect.height <= 0) continue;
-          const text = (aria || el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
-          if (!text || seen.has(text)) continue;
-          seen.add(text);
-          out.push(text);
-          if (out.length >= 50) break;
-        }
-        return out;
-      }).catch(() => []),
-      new Promise(resolve => { timer = setTimeout(() => resolve([]), 2000); }),
+    return await Promise.race([
+      promise.catch(() => fallback),
+      new Promise(resolve => { timer = setTimeout(() => resolve(fallback), ms); }),
     ]);
-    const seen = new Set();
-    const out = [];
-    for (const raw of labels) {
-      const clipped = scrub(raw).slice(0, 60).trim();
-      if (!clipped || seen.has(clipped)) continue;
-      seen.add(clipped);
-      out.push(clipped);
-      if (out.length >= 15) break;
-    }
-    return out;
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function captureVisibleControls(page) {
+  const labels = await withDeadline(page.evaluate(() => {
+    const seen = new Set();
+    const out = [];
+    for (const el of document.querySelectorAll('button, a, [role="button"], [role="link"]')) {
+      const aria = el.getAttribute('aria-label');
+      if (!(aria || el.textContent || '').trim()) continue;
+      const style = getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden') continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      const text = (aria || el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!text || seen.has(text)) continue;
+      seen.add(text);
+      out.push(text);
+      if (out.length >= 50) break;
+    }
+    return out;
+  }), 2000, []);
+  const seen = new Set();
+  const out = [];
+  for (const raw of labels) {
+    const clipped = scrub(raw).slice(0, 60).trim();
+    if (!clipped || seen.has(clipped)) continue;
+    seen.add(clipped);
+    out.push(clipped);
+    if (out.length >= 15) break;
+  }
+  return out;
+}
+
+async function capturePageState(page) {
+  const fallbackViewport = page.viewportSize();
+  const state = await withDeadline(page.evaluate(() => ({
+    scrollY: Math.round(window.scrollY),
+    viewport: {width: window.innerWidth, height: window.innerHeight},
+  })), 2000, null);
+  const viewport = state?.viewport || fallbackViewport;
+  return {
+    ...(state?.scrollY !== undefined && {scrollY: state.scrollY}),
+    ...(viewport && {viewport}),
+  };
 }
 
 export async function runSuite(root, {browser, filter = [], exclude = [], readOnly = false, output, baseUrl, extension} = {}) {
@@ -283,10 +304,27 @@ export async function runSuite(root, {browser, filter = [], exclude = [], readOn
   };
   report.dirty = Boolean((await command('git', ['status', '--porcelain'], {cwd: root})).stdout.trim());
   let browserContext;
-  // The last address of every page a case opened, so a failure names the page even after the case closed it, and its uncaught errors.
+  // The last address of every page a case opened, so a failure names the page even after the case closed it, plus uncaught errors and network state.
   const visited = new Map();
-  const watch = page => page.on('framenavigated', frame => frame === page.mainFrame() && visited.set(page, scrub(frame.url())))
-    .on('pageerror', error => (qa.current.pageErrors ??= []).length < 5 && qa.current.pageErrors.push({url: scrub(page.url()), message: scrub(error.message)}));
+  const failedRequests = [];
+  const inFlight = new Set();
+  const isTelemetry = request => Boolean(browserContext?.qaTelemetryRequests?.has(request));
+  const watch = page => page
+    .on('framenavigated', frame => frame === page.mainFrame() && visited.set(page, scrub(frame.url())))
+    .on('pageerror', error => (qa.current.pageErrors ??= []).length < 5 && qa.current.pageErrors.push({url: scrub(page.url()), message: scrub(error.message)}))
+    .on('request', request => inFlight.add(request))
+    .on('requestfinished', request => inFlight.delete(request))
+    .on('requestfailed', request => {
+      inFlight.delete(request);
+      if (!isTelemetry(request) && failedRequests.length < 5) {
+        failedRequests.push({url: scrub(request.url()), reason: scrub(request.failure()?.errorText || 'failed')});
+      }
+    })
+    .on('response', response => {
+      if (response.status() >= 400 && !isTelemetry(response.request()) && failedRequests.length < 5) {
+        failedRequests.push({url: scrub(response.url()), status: response.status()});
+      }
+    });
   const qa = {
     root, config, stateDir, outputDir, Blocked, command, androidInstrumentation, sqliteQuery, macos,
     assert: new Proxy(assert, {apply: (target, self, args) => { qa.current.assertions++; return Reflect.apply(target, self, args); }, get: (target, key) => typeof target[key] === 'function' ? (...args) => { qa.current.assertions++; return target[key](...args); } : target[key]}),
@@ -294,6 +332,10 @@ export async function runSuite(root, {browser, filter = [], exclude = [], readOn
     signIn: page => signIn(qa, page),
     assertDirectRedirect: (response, target) => assertDirectRedirect(response, target, qa.assert),
     assertScrollReachable: (page, opts) => assertScrollReachable(page, opts, qa.assert),
+    assertInlineAlignment: (page, opts) => assertInlineAlignment(page, opts, qa.assert),
+    assertTextFit: (page, opts) => assertTextFit(page, opts, qa.assert),
+    assertControlFit: (page, opts) => assertControlFit(page, opts, qa.assert),
+    assertLocaleFit: (page, opts) => assertLocaleFit(page, opts, qa.assert),
     checkOAuthRedirect: opts => checkOAuthRedirect(qa, opts),
     assertRequestBudget: (page, opts, run) => assertRequestBudget(page, opts, run, qa.assert),
     network: (args, run) => withNetwork(qa, args, run),
@@ -348,9 +390,7 @@ export async function runSuite(root, {browser, filter = [], exclude = [], readOn
       qa.assert.ok(bounds.top >= bounds.controlTop - 1 && bounds.bottom <= bounds.controlBottom + 1,
         `Label spans y=${bounds.top}..${bounds.bottom}, control spans y=${bounds.controlTop}..${bounds.controlBottom}`);
     },
-    overflow: page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 ? [] : [...document.querySelectorAll('body *')]
-      .filter(el => el.getBoundingClientRect().right > innerWidth + 1).slice(0, 5)
-      .map(el => `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${[...el.classList].map(name => '.' + name).join('')} right=${Math.round(el.getBoundingClientRect().right)}`)),
+    overflow,
     screenshot: async (page, name) => {
       const filename = path.join(outputDir, `${qa.current.id}-${name}.png`);
       await page.screenshot({path: filename});
@@ -371,6 +411,8 @@ export async function runSuite(root, {browser, filter = [], exclude = [], readOn
       const start = Date.now();
       qa.current = {id: item.id, surface: item.surface, status: 'running', assertions: 0, evidence: {}};
       visited.clear();
+      failedRequests.length = 0;
+      inFlight.clear();
       try {
         if (browser === 'webkit' && (extension || [item.surface, item.capabilities].flat().some(label => /(?:^|\/)extension(?:-ui)?(?:$|\/)/.test(label)))) {
           throw new Blocked('Extension journeys require Chromium');
@@ -391,21 +433,35 @@ export async function runSuite(root, {browser, filter = [], exclude = [], readOn
         if (error instanceof Blocked) Object.assign(qa.current, {status: 'blocked', reason: scrub(error.message)});
         else {
           Object.assign(qa.current, {status: 'fail'}, failure(error, root));
+          const scrubbedFailed = failedRequests.slice(0, 5).map(entry => ({
+            url: scrub(entry.url),
+            ...(entry.status !== undefined ? {status: entry.status} : {reason: scrub(entry.reason)}),
+          }));
+          const pendingRequests = [...inFlight]
+            .filter(request => !isTelemetry(request))
+            .slice(0, 5)
+            .map(request => ({method: request.method(), url: scrub(request.url())}));
+          if (scrubbedFailed.length) qa.current.failedRequests = scrubbedFailed;
+          if (pendingRequests.length) qa.current.pendingRequests = pendingRequests;
           // A screenshot must never hang or replace the error, so a page that cannot take one keeps only its address.
           if (visited.size) qa.current.pages = await Promise.all([...visited].map(async ([page, url], index) => {
             const file = path.join(outputDir, `${item.id}-failure-${index + 1}.png`);
             if (page.isClosed()) return {url};
-            const [screenshot, visibleControls] = await Promise.all([
+            const [screenshot, pageState, visibleControls] = await Promise.all([
               page.screenshot({path: file, timeout: 5000}).then(() => file, () => undefined),
+              capturePageState(page),
               error.name === 'TimeoutError' ? captureVisibleControls(page) : [],
             ]);
-            return {url, ...(screenshot && {screenshot}), ...(visibleControls.length && {visibleControls})};
+            return {url, ...(screenshot && {screenshot}), ...pageState, ...(visibleControls.length && {visibleControls})};
           }));
         }
       }
       qa.current.durationMs = Date.now() - start;
       report.results.push(qa.current);
-      const {status, reason, at = [], detail = [], pages = [], pageErrors = []} = qa.current;
+      const {
+        status, reason, at = [], detail = [], pages = [], pageErrors = [],
+        failedRequests: reportedFailed = [], pendingRequests: reportedPending = [],
+      } = qa.current;
       const lines = [
         `${status.toUpperCase()} ${item.id}${reason ? ': ' + reason : ''}`,
         ...at.map(line => `  at ${line}`),
@@ -415,6 +471,8 @@ export async function runSuite(root, {browser, filter = [], exclude = [], readOn
           ...(page.visibleControls?.length ? [`  controls: ${page.visibleControls.join(' | ')}`] : []),
         ]),
         ...pageErrors.map(error => `  pageerror ${error.url} ${error.message}`),
+        ...reportedFailed.map(request => `  failed-request ${request.url} ${request.status ?? request.reason}`),
+        ...reportedPending.map(request => `  pending-request ${request.method} ${request.url}`),
       ];
       process.stdout.write(lines.join('\n') + '\n');
     }

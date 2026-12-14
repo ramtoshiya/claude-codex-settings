@@ -402,18 +402,10 @@ Build and test Apple apps from the terminal, then sign, notarize and ship them w
 | -------------------------------------------------------- | --------------------------------------------------- | ---------------------------------------------------------------- |
 | `claude plugin install apple-app-skills@claude-settings` | `codex plugin add apple-app-skills@claude-settings` | `uv run .github/scripts/antigravity.py install apple-app-skills` |
 
-| Skill                                                                                                     | What it does                                   | Download                                                                                                          |
-| --------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| [`mobilebuildmcp-cli`](./plugins/apple-app-skills/skills/mobilebuildmcp-cli/SKILL.md)                     | Build, test, run and debug Apple apps          | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/mobilebuildmcp-cli.zip)           |
-| [`asc-cli-usage`](./plugins/apple-app-skills/skills/asc-cli-usage/SKILL.md)                               | Run App Store Connect commands with `asc`      | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/asc-cli-usage.zip)                |
-| [`asc-id-resolver`](./plugins/apple-app-skills/skills/asc-id-resolver/SKILL.md)                           | Find app, build, group and tester IDs          | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/asc-id-resolver.zip)              |
-| [`asc-signing-setup`](./plugins/apple-app-skills/skills/asc-signing-setup/SKILL.md)                       | Set up certificates and provisioning profiles  | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/asc-signing-setup.zip)            |
-| [`asc-xcode-build`](./plugins/apple-app-skills/skills/asc-xcode-build/SKILL.md)                           | Archive and export IPA or PKG builds           | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/asc-xcode-build.zip)              |
-| [`asc-build-lifecycle`](./plugins/apple-app-skills/skills/asc-build-lifecycle/SKILL.md)                   | Track build processing and clean up old builds | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/asc-build-lifecycle.zip)          |
-| [`asc-notarization`](./plugins/apple-app-skills/skills/asc-notarization/SKILL.md)                         | Notarize and staple Mac apps with `asc`        | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/asc-notarization.zip)             |
-| [`asc-release-flow`](./plugins/apple-app-skills/skills/asc-release-flow/SKILL.md)                         | Stage, upload and submit App Store releases    | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/asc-release-flow.zip)             |
-| [`asc-testflight-orchestration`](./plugins/apple-app-skills/skills/asc-testflight-orchestration/SKILL.md) | Send TestFlight betas to testers and groups    | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/asc-testflight-orchestration.zip) |
-| [`asc-submission-health`](./plugins/apple-app-skills/skills/asc-submission-health/SKILL.md)               | Diagnose blocked or stuck App Store reviews    | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/asc-submission-health.zip)        |
+| Skill                                                                                 | What it does                                         | Download                                                                                                |
+| ------------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| [`mobilebuildmcp-cli`](./plugins/apple-app-skills/skills/mobilebuildmcp-cli/SKILL.md) | Build, test, run and debug Apple apps                | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/mobilebuildmcp-cli.zip) |
+| [`asc`](./plugins/apple-app-skills/skills/asc/SKILL.md)                               | Sign, build, TestFlight, notarize and ship via `asc` | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/asc.zip)                |
 
 Skills come from [rorkai/app-store-connect-cli-skills](https://github.com/rorkai/app-store-connect-cli-skills) and [getsentry/MobileBuildMCP](https://github.com/getsentry/MobileBuildMCP). Pairs naturally with `swift-skills`.
 
@@ -484,6 +476,35 @@ React and frontend best practices from [vercel-labs/agent-skills](https://github
 </details>
 
 <details>
+<summary><strong>zendriver</strong> - Run unattended stealth Chrome sessions, logins, and browser tests with zendriver.</summary>
+
+| Claude Code                                       | Codex CLI                                    | Cursor                                            | Antigravity CLI                                           |
+| ------------------------------------------------- | -------------------------------------------- | ------------------------------------------------- | --------------------------------------------------------- |
+| `claude plugin install zendriver@claude-settings` | `codex plugin add zendriver@claude-settings` | Run `agent`, enter `/plugin`, and install by name | `uv run .github/scripts/antigravity.py install zendriver` |
+
+**Skills CLI**
+
+```bash
+npx skills add https://github.com/fcakyon/claude-codex-settings/tree/main/plugins/zendriver --skill '*'
+```
+
+Primary unattended stealth Chrome driver powered by `zendriver` and `uv`, using system Google Chrome with zero separate browser binary downloads. Keep `agent-browser` as fallback for interactive snapshots, Electron apps, and hardware passkeys.
+
+- Automate headless public checks and `xvfb-run` headed Linux runs for login, Google BotGuard, and anti-bot workflows without Playwright binary setup.
+- Authenticate unattended into Google and TOTP-protected sites using in-memory `op --otp` reads and persistent per-host Chrome profiles.
+- Run repeatable DOM inspections, JavaScript evaluations over `stdin`, and clean CDP cookie-flushing shutdowns via bundled `zd_browse.py`.
+
+**Skills** (ZIP for claude.ai, Claude Code, Cursor, Codex, VS Code):
+
+| Skill                                                        | Description                                                                        | ZIP                                                                                                                                                              |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`zendriver`](./plugins/zendriver/skills/zendriver/SKILL.md) | Run unattended Chrome tests, Google TOTP logins, and isolated stealth browser runs | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/zendriver.zip) |
+
+Pairs naturally with [`onepassword-skills`](./plugins/onepassword-skills).
+
+</details>
+
+<details>
 <summary><strong>agent-browser</strong> - Drive browsers and Electron apps, dogfood sites, and turn websites into API clients</summary>
 
 | Claude Code                                           | Codex CLI                                        | Antigravity CLI                                               |
@@ -496,7 +517,7 @@ React and frontend best practices from [vercel-labs/agent-skills](https://github
 npx skills add https://github.com/fcakyon/claude-codex-settings/tree/main/plugins/agent-browser --skill '*'
 ```
 
-Browser automation via CLI instead of MCP. [93% less context usage](https://medium.com/@richardhightower/agent-browser-ai-first-browser-automation-that-saves-93-of-your-context-window-7a2c52562f8c) than Playwright MCP by using snapshot + element refs instead of full DOM tree dumps. From [vercel-labs/agent-browser](https://github.com/vercel-labs/agent-browser).
+Fallback browser and desktop companion alongside `zendriver`, ideal for interactive snapshot-based debugging, Electron apps, API client derivation, WebMCP tools, and shared CDP Chrome sessions. [93% less context usage](https://medium.com/@richardhightower/agent-browser-ai-first-browser-automation-that-saves-93-of-your-context-window-7a2c52562f8c) than Playwright MCP by using snapshot + element refs instead of full DOM tree dumps. From [vercel-labs/agent-browser](https://github.com/vercel-labs/agent-browser).
 
 **Skills** (ZIP for claude.ai, Claude Code, Cursor, Codex, VS Code):
 
@@ -1413,8 +1434,8 @@ npx skills add https://github.com/fcakyon/claude-codex-settings/tree/main/plugin
 Manage browser logins, 2FA codes, `"sign in with"` SSO links, OAuth secrets, and API keys across Linux servers and macOS laptops from one shared 1Password `agent-vault` without printing raw credentials.
 
 - Set up `op` and read-only Service Accounts across Linux non-interactive shells, macOS `~/.zshenv`, LaunchAgents (`launchctl setenv`), and T3 Code secret providers.
-- Automate browser sign-ins and TOTP 2FA safely via in-memory reads and `stdin`, while organizing `agent-vault` with intact passkeys and cross-vault SSO targets.
-- Inject runtime secrets without `.env` copies using `op run` and `op inject` after pruning dead HTTP `401` and superseded tokens.
+- Automate unattended `zendriver` Google and TOTP logins cleanly via in-memory reads and `op --otp`, falling back to `agent-browser eval --stdin` for interactive Chrome sessions.
+- Inject runtime secrets without `.env` copies using `op run` and `op inject` after pruning dead HTTP `401` and superseded tokens, while organizing `agent-vault` with intact passkeys and cross-vault SSO targets.
 
 **Skills** (ZIP for claude.ai, Claude Code, Cursor, Codex, VS Code):
 
@@ -1422,6 +1443,8 @@ Manage browser logins, 2FA codes, `"sign in with"` SSO links, OAuth secrets, and
 | ------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`setup`](./plugins/onepassword-skills/skills/setup/SKILL.md)             | Install `op`, configure Service Accounts across Linux/macOS and T3      | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/onepassword-skills-setup.zip) |
 | [`onepassword`](./plugins/onepassword-skills/skills/onepassword/SKILL.md) | Fill browser logins and 2FA, organize `agent-vault`, run `op run` flows | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/onepassword.zip)              |
+
+Pairs naturally with [`zendriver`](./plugins/zendriver).
 
 </details>
 
@@ -1527,7 +1550,7 @@ Configuration in [`.gemini/config/config.json`](./.gemini/config/config.json) an
 
 - **Mode & Sandbox**: `auto` mode with `proceed-in-sandbox`, terminal sandbox enabled, always-on alt-screen rendering, and desktop notifications
 - **Permissions**: allow rules for selected Git, GitHub CLI, search and developer commands, trusted URLs, and reads of `~/.local/bin` and installed plugin skills, plus `deny` rules blocking force pushes and `git rebase`
-- **Plugins**: curated Antigravity-compatible plugin set enabled in `.gemini/config/config.json` (`agent-browser`, `apple-app-skills`, `code-review`, `codex-advisor`, `compliance`, `fable-advisor`, `frontend-design-skills`, `github-dev`, `google-telemetry`, `heroui-skills`, `humanize`, `modern-web-guidance`, `onepassword-skills`, `openai-office-skills`, `python-skills`, `qa`, `remote-mcp-skills`, `reusable-app-components`, `seo-skills`, `simplify`, `swift-skills`, `typescript-skills`, `ultralytics-dev`)
+- **Plugins**: curated Antigravity-compatible plugin set enabled in `.gemini/config/config.json` (`agent-browser`, `apple-app-skills`, `code-review`, `codex-advisor`, `compliance`, `fable-advisor`, `frontend-design-skills`, `github-dev`, `google-telemetry`, `heroui-skills`, `humanize`, `modern-web-guidance`, `onepassword-skills`, `openai-office-skills`, `python-skills`, `qa`, `remote-mcp-skills`, `reusable-app-components`, `seo-skills`, `simplify`, `swift-skills`, `typescript-skills`, `ultralytics-dev`, `zendriver`)
 - **Sync**: run `uv run .github/scripts/antigravity.py sync` to install the enabled plugins and merge settings into `~/.gemini` without removing existing local plugins or `trustedWorkspaces`
 
 </details>

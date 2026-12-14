@@ -69,10 +69,16 @@
     "swift-skills": {
       "enabled": true
     },
+    "test-audit": {
+      "enabled": true
+    },
     "typescript-skills": {
       "enabled": true
     },
     "ultralytics-dev": {
+      "enabled": true
+    },
+    "zendriver": {
       "enabled": true
     }
   }
