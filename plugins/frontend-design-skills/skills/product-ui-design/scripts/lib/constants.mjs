@@ -5,6 +5,7 @@ export const RULES = [
   "left-accent-bar",
   "pulsing-kicker-badge",
   "gradient-text",
+  "sticky-viewport-gap",
   "ambient-gradient-blob",
   "heavy-glass-panel",
   "neon-glow-shadow",
@@ -188,6 +189,8 @@ export const LEGAL_I18N_KEY_RE =
 export const PILL_TAGS = new Set(["span", "div", "p", "badge", "chip", "pill", "tag"]);
 export const INLINE_CONTROL_TAGS = new Set(["button", "a", "label"]);
 export const INLINE_CONTROL_COMPONENTS = new Set(["Button", "Link", "NavLink"]);
+export const INLINE_CONTROL_TRIGGER_RE =
+  /^(?:Select|Autocomplete|ComboBox|Combobox|Dropdown|DropdownMenu|Menu|Popover)\.?Trigger$/;
 export const CARD_BLOCK_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p", "ul", "ol", "li", "table", "blockquote", "pre", "article", "section"]);
 export const KPI_LITERAL_RE =
   /^[+\-~≈<>]?[$€£₺¥]?\s*\d[\d.,\s]*[%kKmMbB]?(?:\s*(?:ms|s|m|h|d|wk|mo|yr|px|%|TL|USD|EUR|\/\s*\d+))?$/i;
@@ -216,6 +219,10 @@ export const LOGOUT_ICON_NAME_RE =
   /^(?:[\w-]+:)?(?:log[-_]?out|sign[-_]?out|logout|signout|exit[-_]to[-_]app|arrow[-_](?:right|left)(?:[-_]start)?[-_]on[-_]rectangle|box[-_]arrow[-_]right)$/i;
 
 export const BREAKPOINT_PREFIXES = ["", "sm:", "md:", "lg:", "xl:", "2xl:"];
+export const MAX_BP_TO_MIN_BP = new Map(
+  BREAKPOINT_PREFIXES.slice(1).map((bp, i) => [`max-${bp}`, BREAKPOINT_PREFIXES[i]]),
+);
+export const MAX_BREAKPOINT_PREFIXES = [...MAX_BP_TO_MIN_BP.keys()].reverse();
 export const CONTAINER_STEP_INDEX = new Map(["3xs", "2xs", "xs", "sm", "md", "lg", "xl", "2xl", "3xl", "4xl", "5xl", "6xl", "7xl"].map((s, i) => [s, i]));
 export const CONTAINER_VARIANT_RE = /^@(3xs|2xs|xs|sm|md|lg|xl|[2-7]xl)(\/[\w-]+)?:$/;
 
@@ -255,11 +262,11 @@ export const RULE_REMEDIES = {
   },
   "left-accent-bar": {
     css: {
-      suggestion: "Remove the decorative left accent bar; separate the section with a 1px hairline border/divider or a quiet surface card.",
+      suggestion: "Remove the decorative left accent bar. Separate the section with a 1px hairline border/divider or a quiet surface card.",
       example: "border: 1px solid var(--border); border-radius: 10px; background: var(--subtle);",
     },
     cssNeutral: {
-      suggestion: "Needs human context: verify whether this 2px neutral left rule is structural or an unnecessary accent line; switch to a 1px hairline or top separator if decorative.",
+      suggestion: "Needs human context: verify whether this 2px neutral left rule is structural or an unnecessary accent line, and switch to a 1px hairline or top separator if decorative.",
       example: "border-left: 1px solid var(--separator);",
     },
     cssModifier: {
@@ -267,19 +274,19 @@ export const RULE_REMEDIES = {
       example: "border-color: color-mix(in srgb, var(--warn) 28%, var(--border)); background: color-mix(in srgb, var(--warn) 7%, var(--subtle));",
     },
     tw: {
-      suggestion: "Remove the vertical left stripe; separate standalone notes with a hairline top rule or wrap callouts in a quiet 1px-bordered surface.",
+      suggestion: "Remove the vertical left stripe. Separate standalone notes with a hairline top rule or wrap callouts in a quiet 1px-bordered surface.",
       example: '<aside className="border-t border-zinc-800 pt-7">',
     },
     twNeutral: {
-      suggestion: "Needs human context: verify whether this 2px neutral left rule marks a nested disclosure or reads as a callout bar; soften to a 1px hairline (`border-l border-separator/70`) or indentation alone if redundant.",
+      suggestion: "Needs human context: verify whether this 2px neutral left rule marks a nested disclosure or reads as a callout bar. Soften it to a 1px hairline (`border-l border-separator/70`) or indentation alone if redundant.",
       example: '<div className="ml-9 border-l border-separator/70 py-1 pl-3">',
     },
     swift: {
       suggestion: "Remove the leading vertical bar overlay and differentiate rows with a subtle background fill, 1pt stroke, or an SF Symbol icon.",
-      example: ".background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.08)))",
+      example: ".background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))",
     },
     svg: {
-      suggestion: "Needs human context: verify whether this thin left rectangle is an intentional chart bar or a decorative accent stripe; replace decorative card stripes with a uniform outer stroke.",
+      suggestion: "Needs human context: verify whether this thin left rectangle is an intentional chart bar or a decorative accent stripe, and replace decorative card stripes with a uniform outer stroke.",
       example: '<rect x="0" y="0" width="320" height="80" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.16" />',
     },
     email: {
@@ -289,7 +296,7 @@ export const RULE_REMEDIES = {
   },
   "pulsing-kicker-badge": {
     dot: {
-      suggestion: "Needs human context: remove `animate-ping`/`animate-pulse` blinking animation; use a steady indicator dot or a real level meter/timestamp if recording is active.",
+      suggestion: "Needs human context: remove `animate-ping`/`animate-pulse` blinking animation. Use a steady indicator dot or a real level meter/timestamp if recording is active.",
       example: '<span className="size-1.5 rounded-full bg-current" aria-hidden="true" />',
     },
     kicker: {
@@ -300,6 +307,10 @@ export const RULE_REMEDIES = {
   "gradient-text": {
     suggestion: "Needs human context: use solid high-contrast foreground text on headlines and reserve accent color for interactive actions.",
     example: '<h1 className="text-4xl font-semibold tracking-tight text-foreground">',
+  },
+  "sticky-viewport-gap": {
+    suggestion: "Check the gap from the intro to the preview before it sticks on tall screens. Size the sticky box to its content and center it with a top offset.",
+    example: ".preview { position: sticky; top: clamp(1rem, (100svh - var(--preview-height)) / 2, 10rem); }",
   },
   "ambient-gradient-blob": {
     suggestion: "Needs human context: remove large decorative blurred background orbs and let spacing and clean surface contrast frame the layout.",
@@ -318,7 +329,7 @@ export const RULE_REMEDIES = {
     example: '<button type="button" className="inline-flex items-center gap-2"><RocketIcon className="size-4" aria-hidden="true" /> Deploy</button>',
   },
   "hover-scale-card": {
-    suggestion: "Needs human context: avoid scaling entire cards on hover; signal interactivity with a subtle border or surface transition.",
+    suggestion: "Needs human context: avoid scaling entire cards on hover. Signal interactivity with a subtle border or surface transition.",
     example: '<a className="rounded-xl border border-border bg-surface transition-colors hover:border-border-strong">',
   },
   "transition-all": {
@@ -383,6 +394,10 @@ export const RULE_REMEDIES = {
     tw: {
       suggestion: "Needs human context: `contain-layout`, `contain-paint`, `contain-strict`, and `contain-content` trap `position: fixed` overlays inside the container. Remove the containment utility on overlay ancestors.",
       example: '<div className="overflow-x-clip">',
+    },
+    ancestor: {
+      suggestion: "Needs human context: move the blur, transform or filter to a `::before` layer, or render the fixed dock or sheet outside this element.",
+      example: ".app-header::before { content: \"\"; position: absolute; inset: 0; z-index: -1; backdrop-filter: blur(16px); }",
     },
   },
   "crowded-row-actions": {

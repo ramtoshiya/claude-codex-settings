@@ -8,19 +8,25 @@ import re
 import subprocess
 import sys
 
-from gh_command import GhAction, deny, gh_actions, image_targets, strip_fenced_code
+from gh_command import GhAction, deny, gh_actions, image_targets, strip_fenced_code, strip_html_comments
 
 STYLE = r"className|style=|StyleSheet\.create|styled[.(]|<(?:svg|rect|path|circle|text|g)\b|\b(?:fill|stroke|viewBox)="
 JSX_CLOSE = r"</[A-Za-z][\w.]*>|<>\s*$|</>"
 UI_VIEW_PATHS = re.compile(r"(?:^|/)app/(?:.*/)?(?:page|layout|loading|error|not-found)\.js$")
 NON_TRIVIAL_JS_LINE = re.compile(r"^[+-]\s*(?!$|//|/\*|\*|import\b)\S")
 UI_LOCALE_JSON_PATHS = re.compile(r"(?:^|/)(?:dictionaries|locales|i18n|messages)/[a-z]{2}(?:-[A-Z]{2})?\.json$")
-TEST_FILE_RE = re.compile(r"(?:^|/)(?:__tests__|tests)/|(?:^|/)(?:test_[^/]+|test-[^/]+\.[cm]?[jt]sx?)$")
+TEST_FILE_RE = re.compile(
+    r"(?:^|/)(?:__tests__|tests|Tests)/|(?:^|/)(?:test_[^/]+|test-[^/]+\.[cm]?[jt]sx?|[^/]+Tests\.swift)$"
+)
+NON_VISUAL_JSX_PROPS = r"on[A-Z]\w*|key|ref|data-testid"
 # A file counts as UI when one of its changed lines matches the pattern for its suffix
 UI_LINES = {
     **dict.fromkeys((".astro", ".css", ".scss", ".sass", ".less", ".html", ".vue", ".svelte"), re.compile("")),
     **dict.fromkeys(
-        (".jsx", ".tsx"), re.compile(rf"(?<![\w.$])</?[A-Za-z][\w.]*[\s/>]|^[+-]\s+[A-Za-z][\w-]*=[{{\"']|{STYLE}")
+        (".jsx", ".tsx"),
+        re.compile(
+            rf"(?<![\w.$])</?[A-Za-z][\w.]*[\s/>]|^[+-]\s+(?!({NON_VISUAL_JSX_PROPS})=)[A-Za-z][\w-]*=[{{\"']|{STYLE}"
+        ),
     ),
     ".js": re.compile(rf"{STYLE}|{JSX_CLOSE}"),
     **dict.fromkeys((".ts", ".mjs", ".cjs", ".mts", ".cts"), re.compile(STYLE)),
@@ -38,12 +44,21 @@ UI_PATHSPECS = [
     ":(top)*messages/*.json",
     ":(top,exclude)test_*",
     ":(top,exclude)*/test_*",
+    ":(top,exclude)Tests/*",
+    ":(top,exclude)*/Tests/*",
+    ":(top,exclude)*Tests.swift",
     *(f":(top,exclude)*{part}*" for part in (".test.", ".spec.", ".stories.", "_test.")),
 ]
 RECORDING_LINK = re.compile(
     r"\[[^\]\n]+\]\(<?(https://[^\s()<>?#]+\.(?:webm|mp4|mov)(?:[?#][^\s()<>]*)?)>?\)",
     re.I,
 )
+GITHUB_ASSET_PREFIX = "https://github.com/user-attachments/assets/"
+GITHUB_USER_ATTACHMENT = re.compile(
+    r"(?:\A|\n[ \t]*\r?\n)[ ]{0,3}https://github\.com/user-attachments/assets/"
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[ \t]*(?:\r?\n[ \t]*(?:\r?\n|\Z)|\r?\n?\Z)"
+)
+RAW_PRE_BLOCK = re.compile(r"<pre\b.*?(?:</pre>|\Z)", re.I | re.S)
 EDIT_TARGET_NUM_OR_URL = re.compile(r"^\d+$|^https?://")
 
 _DEFAULT_BASE_CANDIDATES = (
@@ -160,7 +175,7 @@ def main() -> None:
         if action.body is None and not action.attaches:
             continue
 
-        visible_body = strip_fenced_code(action.body or "")
+        visible_body = strip_fenced_code(strip_html_comments(action.body or ""))
         images = image_targets(visible_body)
         visuals = images + RECORDING_LINK.findall(visible_body)
         for pattern, msg in _FORBIDDEN_HOST_CHECKS:
@@ -177,6 +192,8 @@ def main() -> None:
         if action.attaches or any(visuals):
             continue
         if action.verb == "edit" and action.target and EDIT_TARGET_NUM_OR_URL.match(action.target):
+            continue
+        if GITHUB_ASSET_PREFIX in visible_body and GITHUB_USER_ATTACHMENT.search(RAW_PRE_BLOCK.sub(" ", visible_body)):
             continue
 
         design = _changed_design_files(action)

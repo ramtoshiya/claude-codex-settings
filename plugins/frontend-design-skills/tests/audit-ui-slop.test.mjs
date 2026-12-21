@@ -270,6 +270,7 @@ export function Landing() {
     "crowded-row-actions",
     "unaligned-inline-icon",
     "detached-account-logout",
+    "sticky-viewport-gap",
     "layout-containment-trap",
   ]);
   for (const rule of RULES) {
@@ -1123,6 +1124,20 @@ test("unaligned-inline-icon keeps checking base alignment with container alignme
   assert.deepEqual(findings.map(({rule, line}) => [rule, line]), [["unaligned-inline-icon", 1]]);
 });
 
+test("unaligned-inline-icon flags Select and Dropdown triggers that declare flex without items-center", (t) => {
+  const source = [
+    '<Select.Trigger className="inline-flex gap-2"><SelectIcon /> Due</Select.Trigger>',
+    '<SelectTrigger className="flex gap-2"><SelectIcon /> Due</SelectTrigger>',
+    '<Dropdown.Trigger className="inline-flex items-center gap-2"><SelectIcon /> Actions</Dropdown.Trigger>',
+    '<SelectTrigger className="inline-flex items-center gap-2"><SelectIcon /> Actions</SelectTrigger>',
+  ].join("\n");
+  const { findings } = runAudit(t, {"triggers.tsx": source}, {rules: ["unaligned-inline-icon"]});
+  assert.deepEqual(
+    findings.map(({rule, line}) => [rule, line]),
+    [["unaligned-inline-icon", 1], ["unaligned-inline-icon", 2]],
+  );
+});
+
 test("tight-label-box reports labels that reappear at inherited narrow widths", (t) => {
   const source = [
     '<nav className="md:w-16"><button><span className="sr-only lg:not-sr-only">Settings</span></button></nav>',
@@ -1251,6 +1266,30 @@ test("folders named analysis or output are audited and indented Sass is not coun
   assert.deepEqual(findings.map((f) => `${path.basename(f.file)}:${f.rule}`), ["a.css:transition-all", "b.css:transition-all"]);
 });
 
+test("sticky-viewport-gap reviews centered viewport tracks and spares content-sized previews and ordinary heroes", (t) => {
+  const { findings } = runAudit(t, {
+    "demo.css": [
+      "@media (min-width: 1024px) { .pin { position: sticky; align-items: center; height: 100vh; } }",
+      ".pin { position: sticky; place-items: center; min-height: 100svh; }",
+      ".pin { position: sticky; align-items: center; height: min(600px, 100vh); }",
+      ".hero { display: grid; align-items: center; height: 100vh; }",
+      ".pin { position: sticky; align-items: start; height: 100vh; }",
+    ].join("\n"),
+    "Tour.tsx": [
+      '<div className="sticky top-0 grid h-dvh place-items-center" />',
+      '<div className="lg:sticky lg:h-screen flex flex-col justify-center" />',
+      '<div className="sticky h-screen flex flex-col items-center" />',
+      '<div className="lg:sticky max-md:h-screen grid items-center" />',
+    ].join("\n"),
+    "column.css": [
+      ".pin { position: sticky; display: flex; flex-direction: column; justify-content: center; height: 100vh; }",
+      ".pin { position: sticky; display: flex; flex-direction: column; align-items: center; height: 100vh; }",
+    ].join("\n"),
+  });
+  assert.equal(findings.length, 5);
+  assert.ok(findings.every((f) => f.rule === "sticky-viewport-gap" && f.confidence === "review" && f.line <= 2));
+});
+
 test("ambient-gradient-blob flags colored blur orbs positioned elsewhere and spares media and plain blurs", (t) => {
   const { findings } = runAudit(t, {
     "blob.css": [
@@ -1279,14 +1318,18 @@ test("pb_data folders hold runtime data and are never audited", (t) => {
   assert.equal(files, 1);
 });
 
-test("tight-label-box flags unwrapped multi-button action rows while sparing wrapped, stacked, scrolling, and single/icon rows", (t) => {
+test("tight-label-box flags unwrapped multi-button action rows while sparing wrapped, stacked, scrolling, single/icon, and short literal pairs", (t) => {
   const marked = [
     '<div className="rounded-xl border p-4"><div className="flex gap-2"><Button>Einstellungen speichern</Button><Button>Abbrechen</Button></div></div>',
     '<div className="inline-flex items-center gap-2"><PrimaryButton>Save changes</PrimaryButton><SecondaryButton>Cancel</SecondaryButton></div>',
-    '<div className="flex sm:flex-wrap gap-2"><button type="button">Approve</button><button type="button">Reject</button></div>',
+    '<div className="flex sm:flex-wrap gap-2"><button type="button">Approve request</button><button type="button">Reject</button></div>',
     '<div className="flex gap-2"><Tooltip><Button>Export CSV</Button></Tooltip><Button>Print report</Button></div>',
     '<div role="dialog"><div className="flex justify-end gap-2"><Button>Cancel</Button><Button>Delete permanently</Button></div></div>',
-    '<div className="flex flex-wrap flex-nowrap gap-2"><button type="button">Save</button><button type="button">Discard</button></div>',
+    '<div className="flex flex-wrap flex-nowrap gap-2"><button type="button">Save draft</button><button type="button">Discard</button></div>',
+    '<div className="flex gap-2"><Button>{t.save}</Button><Button>{t.cancel}</Button></div>',
+    '<div className="flex gap-2"><Button>Back</Button><Button>Skip</Button><Button>Next</Button></div>',
+    '<div className="flex gap-2"><Button className="min-w-40">Cancel</Button><Button className="min-w-40">Save</Button></div>',
+    '<div className="flex items-center gap-2"><input className="w-64" placeholder="Search" /><Button>Cancel</Button><Button>Save</Button></div>',
   ];
   const clean = [
     '<div className="flex flex-wrap gap-2"><Button>Edit</Button><Button>Delete</Button></div>',
@@ -1301,6 +1344,8 @@ test("tight-label-box flags unwrapped multi-button action rows while sparing wra
     '<div className="flex invisible gap-2"><Button>Save</Button><Button>Cancel</Button></div>',
     '<div className="flex sr-only gap-2"><Button>Save</Button><Button>Cancel</Button></div>',
     '<div className="flex gap-2"><Button>Save</Button></div>',
+    '<div className="flex justify-end gap-2"><Button>Cancel</Button><Button>Save</Button></div>',
+    '<div className="flex gap-2"><Button>Keep editing</Button><Button>Done</Button></div>',
     '<div className="flex gap-2"><Button>Save</Button><Button isIconOnly aria-label="More"><Dots /></Button></div>',
     '<div className="flex gap-2"><IconButton aria-label="Edit"><EditIcon /></IconButton><button type="button" aria-label="Delete"><TrashIcon /><span className="sr-only">Delete</span></button></div>',
     '<nav className="flex gap-2"><button type="button">Previous</button><button type="button">Next</button></nav>',
@@ -1324,7 +1369,7 @@ test("tight-label-box flags unwrapped multi-button action rows while sparing wra
     t,
     {
       "actions.tsx": [...marked, ...clean].join("\n"),
-      "actions.html": '<div class="flex gap-2" style="flex-wrap: wrap;"><button>Save</button><button>Cancel</button></div>\n<div class="flex gap-2"><button>Save</button><button>Cancel</button></div>',
+      "actions.html": '<div class="flex gap-2" style="flex-wrap: wrap;"><button>Save changes</button><button>Discard draft</button></div>\n<div class="flex gap-2"><button>Save changes</button><button>Discard draft</button></div>',
     },
     { rules: ["tight-label-box"] },
   );
@@ -1469,6 +1514,195 @@ test("layout-containment-trap flags layout/paint containment across CSS, inline 
       "Contain.tsx:10:review",
       "Contain.tsx:11:review",
       "Contain.tsx:12:review",
+    ],
+  );
+});
+
+test("--fail-on fix exits clean on review-only findings while the review default keeps failing", (t) => {
+  const reviewOnly = fixture(t, { "Hero.tsx": '<h1 className="bg-gradient-to-r from-sky-500 to-violet-500 bg-clip-text text-transparent">Hi</h1>' });
+  const withFix = fixture(t, { "Card.tsx": '<button className="transition-all">Save</button>' });
+  const run = (root, ...args) => spawnSync(process.execPath, [CLI, root, ...args], { encoding: "utf8" });
+  assert.equal(run(reviewOnly).status, 1);
+  assert.equal(run(reviewOnly, "--fail-on", "review").status, 1);
+  const fixGate = run(reviewOnly, "--fail-on", "fix");
+  assert.equal(fixGate.status, 0);
+  assert.match(fixGate.stdout, /gradient-text\s+\[review\]/);
+  assert.equal(run(withFix, "--fail-on", "fix").status, 1);
+  const bad = run(withFix, "--fail-on", "warn");
+  assert.equal(bad.status, 2);
+  assert.match(bad.stderr, /--fail-on must be 'fix' or 'review'/);
+});
+
+test("heavy-glass-panel spares floating docks and tab bars but keeps flagging content cards", (t) => {
+  const { findings } = runAudit(
+    t,
+    {
+      "glass.css": [
+        ".bottom-dock { backdrop-filter: blur(24px); }",
+        ".mobile-tabbar { backdrop-filter: blur(24px); }",
+        ".tab-bar { -webkit-backdrop-filter: blur(30px); }",
+        ".content-card { backdrop-filter: blur(24px); }",
+      ].join("\n"),
+    },
+    { rules: ["heavy-glass-panel"] },
+  );
+  assert.deepEqual(findings.map((f) => f.line), [4]);
+});
+
+test("layout-containment-trap flags a blurred, transformed or filtered ancestor that holds a fixed descendant rule", (t) => {
+  const { findings } = runAudit(
+    t,
+    {
+      "header.css": [
+        "header { backdrop-filter: blur(12px); }",
+        "header .dock { position: fixed; bottom: 0; }",
+        ".toolbar { transform: translateZ(0); }",
+        ".toolbar > nav { position: fixed; }",
+        ".app-header { filter: none; }",
+        ".app-header .sheet { position: fixed; }",
+        ".top-header::before { backdrop-filter: blur(16px); }",
+        ".top-header .menu { position: fixed; }",
+        ".sticky-header { position: sticky; backdrop-filter: blur(16px); }",
+        ".modal { position: fixed; inset: 0; }",
+        ".bar-header { transform: scale(1); transform: none; }",
+        ".bar-header .tray { position: fixed; }",
+        ".rail { filter: blur(2px); }",
+        ".rail + .fab, .rail ~ .sheet { position: fixed; }",
+      ].join("\n"),
+      "nested.scss": ".shell-header {\n  -webkit-backdrop-filter: blur(8px);\n  .tabs { position: fixed; }\n}\n",
+    },
+    { rules: ["layout-containment-trap"] },
+  );
+  assert.deepEqual(
+    findings.map((f) => `${path.basename(f.file)}:${f.line}`),
+    ["header.css:1", "header.css:3", "nested.scss:2"],
+  );
+  assert.match(findings[0].problem, /containing block for the fixed `header \.dock`/);
+  assert.match(findings[0].suggestion, /::before/);
+});
+
+test("layout-containment-trap skips a fixed rule only when its @media width range cannot meet the trapping rule", (t) => {
+  const { findings } = runAudit(
+    t,
+    {
+      "split.css": [
+        "@media (min-width: 640px) { .top { backdrop-filter: blur(12px); } }",
+        "@media (max-width: 639px) { .top .dock { position: fixed; } }",
+        "@media (min-width: 1024px) { .bar { transform: translateZ(0); } }",
+        "@media screen and (max-width: 767px) { .bar .tray { position: fixed; } }",
+        "@media (width >= 40rem) { .rail { filter: blur(2px); } }",
+        "@media (width < 40rem) { .rail .fab { position: fixed; } }",
+        "@media (min-width: 640px) { .edge { backdrop-filter: blur(8px); } }",
+        "@media (max-width: 640px) { .edge .sheet { position: fixed; } }",
+        ".hero { backdrop-filter: blur(8px); }",
+        "@media (max-width: 639px) { .hero .menu { position: fixed; } }",
+        "@media (min-width: 640px) and (max-width: 1023px) { .nav { transform: scale(1); } }",
+        "@media (min-width: 768px) { .nav .panel { position: fixed; } }",
+        "@media not all and (min-width: 640px) { .tabs { filter: blur(1px); } }",
+        "@media (min-width: 640px) { .tabs .menu { position: fixed; } }",
+        "@media (min-width: 900px) { .pane { backdrop-filter: blur(4px); } }",
+        "@media (min-width: 640px) or (max-width: 300px) { .pane .pop { position: fixed; } }",
+      ].join("\n"),
+      "nested.scss": [
+        ".shell {",
+        "  @media (min-width: 640px) { backdrop-filter: blur(8px); }",
+        "  .dock { @media (max-width: 639px) { position: fixed; } }",
+        "}",
+        ".frame {",
+        "  @media (min-width: 640px) { backdrop-filter: blur(8px); }",
+        "  .dock { @media (min-width: 640px) { position: fixed; } }",
+        "}",
+      ].join("\n"),
+    },
+    { rules: ["layout-containment-trap"] },
+  );
+  assert.deepEqual(
+    findings.map((f) => `${path.basename(f.file)}:${f.line}`),
+    ["nested.scss:6", "split.css:7", "split.css:9", "split.css:11", "split.css:13", "split.css:15"],
+  );
+});
+
+test("left-accent-bar lets a 3px or narrower selection rail pass however it is drawn and flags wider rails", (t) => {
+  const { findings } = runAudit(t, {
+    "rails.css": [
+      '.list [aria-selected="true"]::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px; background: var(--accent); }',
+      '.nav a[aria-current="page"] { box-shadow: inset 2px 0 0 var(--accent); }',
+      '.card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--accent); }',
+      ".card { box-shadow: inset 3px 0 0 var(--accent); }",
+      '.nav a[aria-current="page"]::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--accent); }',
+      '.tabs [aria-selected="true"] { box-shadow: inset 4px 0 0 var(--accent); }',
+      '.row[aria-current="true"] { background: linear-gradient(90deg, var(--accent) 2px, transparent 2px); }',
+      '.nav a[aria-current="page"] { border-left: 4px solid var(--accent); }',
+      ".tab-panel { box-shadow: inset 3px 0 0 var(--accent); }",
+      '.nav-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); }',
+    ].join("\n"),
+    "Rails.tsx": [
+      '<a aria-current="page" className="relative before:absolute before:left-0 before:inset-y-0 before:w-0.5 before:bg-accent">Inbox</a>',
+      '<a aria-current="page" className="shadow-[inset_2px_0_0_var(--accent)]">Inbox</a>',
+      '<div className="shadow-[inset_2px_0_0_#10b981] pl-3">Card</div>',
+      '<a aria-current="page" className="relative before:absolute before:left-0 before:inset-y-0 before:w-1 before:bg-accent">Wide</a>',
+      '<div role="tablist" className="shadow-[inset_3px_0_0_orange] p-4">Tabs</div>',
+    ].join("\n"),
+  });
+  const bars = findings.filter((f) => f.rule === "left-accent-bar");
+  assert.deepEqual(bars.map((f) => `${path.basename(f.file)}:${f.line}:${f.rule}`), [
+    "rails.css:3:left-accent-bar",
+    "rails.css:4:left-accent-bar",
+    "rails.css:5:left-accent-bar",
+    "rails.css:6:left-accent-bar",
+    "rails.css:8:left-accent-bar",
+    "rails.css:9:left-accent-bar",
+    "rails.css:10:left-accent-bar",
+    "Rails.tsx:3:left-accent-bar",
+    "Rails.tsx:4:left-accent-bar",
+    "Rails.tsx:5:left-accent-bar",
+  ]);
+});
+
+test("structural audit spares multiline block-span buttons, literal ternaries, max-sm controls, mutually exclusive arms, full-row triggers, and binary decisions", (t) => {
+  const { findings } = runAudit(t, {
+    "MultiSpan.tsx": [
+      'import { Mail } from "lucide-react";',
+      '<button type="button" className="flex max-w-full items-start gap-2 text-left"><span className="min-w-0"><span>{text}</span><span className="block text-xs text-dim">{site}</span></span><span className="mt-0.5"><Mail className="size-4" /></span></button>',
+      '<button type="button" className="flex items-start gap-2"><span className="flex flex-col"><span>Title</span><span>Sub</span></span><Mail className="size-4" /></button>',
+      '<button type="button" className="flex gap-2"><Mail className="size-4" /><span className="block">Save</span></button>',
+    ].join("\n"),
+    "ActionBars.tsx": [
+      '<div className="flex gap-2"><Button>{saving ? "Saving…" : "Save"}</Button><Button>Cancel</Button></div>',
+      '<div className="flex gap-2"><Button>{saving ? "Saving changes…" : "Save"}</Button><Button>Cancel</Button></div>',
+      '<div className="flex gap-2"><Button>{saving ? label : "Save"}</Button><Button>Cancel</Button></div>',
+      '<div className="flex gap-1"><Button>Unhide</Button><Button aria-label="Remove"><Icon /><span className="max-sm:sr-only">Remove from my Alim</span></Button></div>',
+      '<div className="flex gap-1"><Button>Unhide</Button><ConfirmButton trigger={<Button aria-label="Remove"><Icon /><span className="max-sm:sr-only">Remove</span></Button>}>Dialog text.</ConfirmButton></div>',
+      '<div className="flex gap-1"><Button>Cancel</Button><ConfirmButton trigger={<Button>Delete permanently</Button>}>Dialog text.</ConfirmButton></div>',
+      '<div className="flex gap-2">{editing ? <Button>Save draft</Button> : <Button>Edit note</Button>}</div>',
+      '<div className="flex gap-2">{editing ? <div><Button>Save draft</Button></div> : <div><Button>Edit note</Button></div>}</div>',
+      '<div className="flex gap-2">{editing ? <><Button>Save changes</Button><Button>Discard draft</Button></> : <Button>Edit</Button>}</div>',
+      '<div className="flex max-sm:flex-wrap gap-2"><Button>Save draft</Button><Button>Discard</Button></div>',
+      '<div className="flex max-sm:flex-col gap-2"><Button>Save draft</Button><Button>Discard</Button></div>',
+    ].join("\n"),
+    "RowCases.tsx": [
+      '<li><button type="button" className="w-full text-left"><span>Thread</span></button><button aria-label="Pin"><PinIcon /></button><button aria-label="Hide"><HideIcon /></button></li>',
+      '<li><Popover><Button>{task.title}</Button></Popover><AppLink href="/draft">Reply draft</AppLink><Button isIconOnly aria-label={source.label}><MailIcon /></Button></li>',
+      '<li><Popover><Button>{task.title}</Button></Popover><AppLink href="/draft">Reply draft</AppLink><Button>{source.label}</Button></li>',
+      '<li><span>Suggested update</span><div><Button>Accept</Button><Button>Dismiss</Button></div></li>',
+      '<li><span>Item</span><div><Button>Edit</Button><Button>Remove</Button></div></li>',
+      '<li><span>Suggested update</span><a href="/s">Source</a><div><Button>Accept</Button><Button>Dismiss</Button></div></li>',
+      '<li><span>Google</span>{confirming ? <><Button>Unlink</Button><Button>Keep</Button></> : <Button>Unlink…</Button>}</li>',
+      '<li><span>Google</span>{confirming ? <><Button>Unlink</Button><Button>Keep</Button></> : <><Button>Edit</Button><Button>Remove</Button></>}</li>',
+    ].join("\n"),
+  }, { rules: ["unaligned-inline-icon", "tight-label-box", "crowded-row-actions"] });
+  assert.deepEqual(
+    findings.map((f) => `${path.basename(f.file)}:${f.line}:${f.rule}`),
+    [
+      "ActionBars.tsx:2:tight-label-box",
+      "ActionBars.tsx:3:tight-label-box",
+      "ActionBars.tsx:6:tight-label-box",
+      "ActionBars.tsx:9:tight-label-box",
+      "MultiSpan.tsx:4:unaligned-inline-icon",
+      "RowCases.tsx:3:crowded-row-actions",
+      "RowCases.tsx:5:crowded-row-actions",
+      "RowCases.tsx:6:crowded-row-actions",
+      "RowCases.tsx:8:crowded-row-actions",
     ],
   );
 });

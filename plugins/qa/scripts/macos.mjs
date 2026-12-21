@@ -11,10 +11,45 @@ const hash = async file => createHash('sha256').update(await readFile(file)).dig
 const observations = new Set(['identity', 'preflight', 'snapshot', 'inspect', 'capture']);
 const operations = new Set([...observations, 'click', 'press', 'drag', 'move', 'resize', 'hide', 'close']);
 
+const isCompilerDumpLine = line =>
+  /^\s*(?:Command line:|(?:\/\S+\/)?swift-frontend\b)/.test(line) ||
+  (line.length > 500 && (line.match(/\s-(?:frontend|I|F|L|Xcc|module-name|primary-file|emit-module|sdk)\b/g) || []).length >= 3);
+
+const appKitExceptionRe =
+  /(?:Terminating app due to uncaught exception|Invalid message sent to event\s+"NSEvent:|(?:^|\n)\s*\d{4}-\d{2}-\d{2}\s+[^\n]*NSInternalInconsistencyException\b|(?:^|\n)\s*(?:\*{3}\s*)?Uncaught exception\b)/m;
+
+const diagnosticLineRe = new RegExp(
+  `(?::\\d+(?::\\d+)?:\\s*(?:error|fatal error):|^\\s*(?:error|fatal error):|Expectation failed|Issue recorded|✘\\s*Test\\b|Test Case\\b[^\\n]*\\bfailed\\b|XCTAssert\\w*\\s+failed|\\bfailed after\\b|Undefined symbols|ld:\\s*symbol\\(s\\) not found|_crashOnException|${appKitExceptionRe.source})`,
+  'im',
+);
+
+function formatSwiftFailureDetails(combined, maxChars = 2000) {
+  if (!combined) return '';
+  const rawLines = combined.split(/\r?\n/);
+  const filtered = rawLines.filter(line => !isCompilerDumpLine(line));
+  const lines = filtered.length ? filtered : rawLines;
+  const keep = new Set();
+  for (let i = 0; i < lines.length; i++) {
+    if (!diagnosticLineRe.test(lines[i])) continue;
+    for (let j = Math.max(0, i - 1); j <= Math.min(lines.length - 1, i + 3); j++) keep.add(j);
+  }
+  if (keep.size) {
+    return [...keep].sort((a, b) => a - b).map(j => lines[j]).join('\n').trim().slice(0, maxChars);
+  }
+  return lines.join('\n').trim().slice(-maxChars);
+}
+
 export function assertSwiftTests(check, result, {selfTest = false} = {}) {
   const output = stripVTControlCharacters(result.stdout || '');
-  const details = [result.stderr, output].filter(Boolean).join('\n').trim().slice(-2000);
+  const stderr = stripVTControlCharacters(result.stderr || '');
+  const combined = [stderr, output].filter(Boolean).join('\n').trim();
+  const details = formatSwiftFailureDetails(combined);
   check.equal(result.code, 0, details ? `Native test command completed successfully\n${details}` : 'Native test command completed successfully');
+  check.doesNotMatch(
+    combined,
+    appKitExceptionRe,
+    details ? `Native owner suite and self-test emitted no AppKit or ObjC exceptions\n${details}` : 'Native owner suite and self-test emitted no AppKit or ObjC exceptions',
+  );
   const summaries = [...output.matchAll(/Test run with (\d+) tests?(?: in \d+ suites?)? (passed|failed)/g)];
   check.ok(summaries.length > 0, 'Swift Testing reported a test run');
   for (const match of summaries) check.equal(match[2], 'passed', 'Every native test run passed');

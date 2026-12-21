@@ -26,6 +26,8 @@ import {
   skipRegexLiteral,
 } from "./mask.mjs";
 
+const STICKY_GAP = "Centering content in a full-height sticky box can leave a large gap below the intro.";
+
 export function parseLengthPx(raw) {
   if (!raw) return null;
   const s = raw.trim().toLowerCase();
@@ -238,7 +240,7 @@ function resolveCssSelector(parentSel, childSel) {
   return `${parentSel} ${childSel}`;
 }
 
-/** Extract leaf/direct CSS rule blocks `{ selector, decls }` using balanced braces. */
+/** Extract leaf/direct CSS rule blocks `{ selector, decls, media }` using balanced braces, where `media` lists the enclosing `@media` queries. */
 export function parseCssBlocks(cssText, baseOffset, { includeTopLevel = false } = {}) {
   const blocks = [];
   const stack = [];
@@ -270,9 +272,12 @@ export function parseCssBlocks(cssText, baseOffset, { includeTopLevel = false } 
       const isAt = rawSelector.startsWith("@");
       const isTransparentAt = isAt && /^@(?:media|supports|layer|container|scope|starting-style)\b/i.test(rawSelector);
       const effectiveSelector = isAt ? (isTransparentAt ? parentSel : "") : resolveCssSelector(parent?.effectiveSelector ?? "", rawSelector);
+      const media = parent?.media ?? [];
+      const mediaQuery = /^@media\b/i.test(rawSelector) ? rawSelector.slice(6).trim().replace(/\s+/g, " ").toLowerCase() : "";
       stack.push({
         isTransparentAt,
         effectiveSelector,
+        media: mediaQuery ? [...media, mediaQuery] : media,
         lastPos: i + 1,
         directDecls: [],
         pendingMediaBlocks: [],
@@ -286,15 +291,15 @@ export function parseCssBlocks(cssText, baseOffset, { includeTopLevel = false } 
           const parent = stack[stack.length - 1];
           const targetQueue = parent ? parent.pendingMediaBlocks : includeTopLevel ? topMediaBlocks : null;
           if (targetQueue) {
-            if (frame.directDecls.length > 0) targetQueue.push({ selector: frame.effectiveSelector, decls: frame.directDecls });
+            if (frame.directDecls.length > 0) targetQueue.push({ selector: frame.effectiveSelector, decls: frame.directDecls, media: frame.media });
             for (const sub of frame.pendingMediaBlocks) {
-              targetQueue.push({ selector: sub.selector, decls: [...frame.directDecls, ...sub.decls] });
+              targetQueue.push({ ...sub, decls: [...frame.directDecls, ...sub.decls] });
             }
           }
         } else {
-          if (frame.directDecls.length > 0) blocks.push({ selector: frame.effectiveSelector, decls: frame.directDecls });
+          if (frame.directDecls.length > 0) blocks.push({ selector: frame.effectiveSelector, decls: frame.directDecls, media: frame.media });
           for (const child of frame.pendingMediaBlocks) {
-            blocks.push({ selector: child.selector, decls: [...frame.directDecls, ...child.decls] });
+            blocks.push({ ...child, decls: [...frame.directDecls, ...child.decls] });
           }
         }
       }
@@ -307,9 +312,9 @@ export function parseCssBlocks(cssText, baseOffset, { includeTopLevel = false } 
 
   if (includeTopLevel) {
     flushSpan(topDecls, topLastPos, cssText.length);
-    if (topDecls.length > 0) blocks.unshift({ selector: ":scope", decls: topDecls });
+    if (topDecls.length > 0) blocks.unshift({ selector: ":scope", decls: topDecls, media: [] });
     for (const child of topMediaBlocks) {
-      blocks.push({ selector: child.selector, decls: [...topDecls, ...child.decls] });
+      blocks.push({ ...child, decls: [...topDecls, ...child.decls] });
     }
   }
 
@@ -387,8 +392,11 @@ function extractBlurPx(decl) {
   return bm ? { raw: bm[1], px: parseLengthPx(bm[1]) ?? 0 } : null;
 }
 
+// A selected nav, TOC, tab or list row may mark the current item with a rail up to 3px wide in CSS or Tailwind.
+const isActiveRail = (isRail, px) => isRail && px <= 3;
+
 function evaluateLeftBorder({ offset, widthPx, isAccent, hasLeftRadius, isBlockquote, isNavRail, suppressThinColorBar, remedies }, emit) {
-  if (isNavRail) return false;
+  if (isActiveRail(isNavRail, widthPx)) return false;
   if (widthPx >= 2) {
     if (isBlockquote && !isAccent && widthPx <= 3) return false;
     if (hasLeftRadius) {
@@ -428,14 +436,20 @@ function classifyContainValue(value) {
   return "other";
 }
 
-export function checkDeclarations(decls, { selector = "", tagName = "", syntax = "css", fallbackOffset = 0 }, emit) {
-  const selLow = (selector || tagName).replace(/\s+/g, " ").trim().toLowerCase();
+/** Map each property to its winning declaration, where a later one wins unless an earlier one is `!important`. */
+function winningDecls(decls) {
   const byProp = new Map();
   for (let idx = 0; idx < decls.length; idx++) {
     const decl = decls[idx];
     const prev = byProp.get(decl.prop);
     if (!prev || decl.important || !prev.important) byProp.set(decl.prop, { ...decl, order: idx });
   }
+  return byProp;
+}
+
+export function checkDeclarations(decls, { selector = "", tagName = "", syntax = "css", fallbackOffset = 0 }, emit) {
+  const selLow = (selector || tagName).replace(/\s+/g, " ").trim().toLowerCase();
+  const byProp = winningDecls(decls);
   const last = (prop) => byProp.get(prop);
 
   const isCssRule = Boolean(selector);
@@ -443,6 +457,8 @@ export function checkDeclarations(decls, { selector = "", tagName = "", syntax =
     ? /(?:^|[\s>+~])blockquote(?:\b|$)/i.test(selLow) && !/(?:alert|callout|card|banner|notice)/i.test(selLow)
     : selLow === "blockquote";
   const isNavRail = /(?:aria-current|aria-selected|\.toc\b|\bnav\b|\btab\b)/i.test(selLow);
+  // Bars drawn by pseudo-elements, shadows or gradients pass only on a selected state, never on a `.nav-card` or `.tab-panel`.
+  const isSelectedRail = /(?:aria-current|aria-selected|\[data-(?:state|selected)|\.(?:is-)?(?:active|selected|current)\b)/i.test(selLow);
   const isTriangle = parseLengthPx(last("width")?.value) === 0 && parseLengthPx(last("height")?.value) === 0;
 
   let cachedLeftRadius = null;
@@ -515,7 +531,7 @@ export function checkDeclarations(decls, { selector = "", tagName = "", syntax =
       Boolean(insetBlock && insetBlock !== "auto") ||
       hVal === "100%" ||
       (hPx >= 24 && wPx !== null && hPx > wPx * 4);
-    if (leftPos === 0 && !hasRight && wPx !== null && wPx >= 2 && wPx <= 8 && stretchesY && hasBg) {
+    if (leftPos === 0 && !hasRight && wPx !== null && wPx >= 2 && wPx <= 8 && stretchesY && hasBg && !isActiveRail(isSelectedRail, wPx)) {
       emit(
         (last("width") ?? decls[0]).offset || fallbackOffset,
         "left-accent-bar",
@@ -537,7 +553,7 @@ export function checkDeclarations(decls, { selector = "", tagName = "", syntax =
         if (insetMatch) {
           const xPx = parseLengthPx(insetMatch[1]) ?? 0;
           const blurPx = insetMatch[2] ? parseLengthPx(insetMatch[2]) ?? 0 : 0;
-          if (xPx >= 2 && xPx <= 8 && blurPx <= 2 && !/transparent\s*$/i.test(layer)) {
+          if (xPx >= 2 && xPx <= 8 && blurPx <= 2 && !/transparent\s*$/i.test(layer) && !isActiveRail(isSelectedRail, xPx)) {
             emit(
               boxShadowDecl.offset || fallbackOffset,
               "left-accent-bar",
@@ -564,7 +580,8 @@ export function checkDeclarations(decls, { selector = "", tagName = "", syntax =
 
   // 5. linear-gradient left stripe
   const bgDecl = last("background-image") ?? last("background");
-  if (bgDecl && /linear-gradient\(\s*(?:90deg|to\s+right)\s*,[^,]+?\s+(?:[2-8])px\s*,\s*transparent/i.test(bgDecl.value)) {
+  const gradientBar = bgDecl && /linear-gradient\(\s*(?:90deg|to\s+right)\s*,[^,]+?\s+([2-8])px\s*,\s*transparent/i.exec(bgDecl.value);
+  if (gradientBar && !isActiveRail(isSelectedRail, Number(gradientBar[1]))) {
     emit(bgDecl.offset || fallbackOffset, "left-accent-bar", "fix", "Gradient background paints a thin vertical stripe on the left edge.", RULE_REMEDIES["left-accent-bar"].css);
   }
 
@@ -579,6 +596,16 @@ export function checkDeclarations(decls, { selector = "", tagName = "", syntax =
 
   // 7. ambient-gradient-blob
   const pos = last("position")?.value?.toLowerCase();
+  if (pos === "sticky") {
+    const viewport = ["height", "min-height", "block-size", "min-block-size"].map(last).find((decl) => /^100[sdl]?vh$/i.test(decl?.value));
+    const column = /^column/i.test(last("flex-direction")?.value);
+    const align = column ? ["justify-content"] : ["align-items", "align-content", "place-items", "place-content"];
+    const centered = align.some((prop) => /^center\b/i.test(last(prop)?.value));
+    if (viewport && centered) {
+      emit(viewport.offset, "sticky-viewport-gap", "review", STICKY_GAP, RULE_REMEDIES["sticky-viewport-gap"]);
+    }
+  }
+
   const filterDecl = last("filter");
   const filterBlur = extractBlurPx(filterDecl);
   if (
@@ -597,7 +624,7 @@ export function checkDeclarations(decls, { selector = "", tagName = "", syntax =
 
   // 8. heavy-glass-panel
   const bdFilter = last("backdrop-filter") ?? last("-webkit-backdrop-filter");
-  if (bdFilter && pos !== "sticky" && pos !== "fixed" && !/(?:header|nav|navbar|modal|dialog|overlay|scrim|backdrop|drawer)/i.test(selLow)) {
+  if (bdFilter && pos !== "sticky" && pos !== "fixed" && !/(?:header|nav|navbar|dock|tab-?bar|modal|dialog|overlay|scrim|backdrop|drawer)/i.test(selLow)) {
     const bdBlur = extractBlurPx(bdFilter);
     if (bdBlur && bdBlur.px >= 24) {
       emit(bdFilter.offset || fallbackOffset, "heavy-glass-panel", "review", `Heavy ${bdBlur.raw} backdrop blur on a static surface.`, RULE_REMEDIES["heavy-glass-panel"]);
@@ -627,6 +654,56 @@ export function checkDeclarations(decls, { selector = "", tagName = "", syntax =
   const containDecl = last("contain");
   if (containDecl && classifyContainValue(containDecl.value) === "trap") {
     emit(containDecl.offset || fallbackOffset, "layout-containment-trap", "review", `\`contain: ${containDecl.value}\` traps \`position: fixed\` overlays inside this container.`, RULE_REMEDIES["layout-containment-trap"].css);
+  }
+}
+
+const selectorList = (selector) => splitTopLevel(selector, /,/).map((sel) => sel.replace(/\s+/g, " "));
+const CONTAINING_BLOCK_PROPS = ["backdrop-filter", "-webkit-backdrop-filter", "transform", "filter"];
+
+const MEDIA_STEP = 0.001;
+const MEDIA_LENGTH = String.raw`(\d*\.?\d+(?:px|r?em))`;
+const MEDIA_WIDTH_FIRST = new RegExp(String.raw`(?<![\w-])width\s*([<>]=?)\s*${MEDIA_LENGTH}\b`, "g");
+const MEDIA_LENGTH_FIRST = new RegExp(String.raw`${MEDIA_LENGTH}\s*([<>]=?)\s*width\b`, "g");
+const flipOp = (op) => op.replace(/[<>]/, (c) => (c === "<" ? ">" : "<"));
+
+/** Return the `[min, max]` viewport widths in px that every query in an `@media` stack allows, ignoring queries it cannot read as plain bounds. */
+function mediaWidthRange(media) {
+  let lo = 0;
+  let hi = Infinity;
+  const bound = (op, length) => {
+    const px = parseLengthPx(length);
+    if (op.startsWith(">")) lo = Math.max(lo, op === ">" ? px + MEDIA_STEP : px);
+    else hi = Math.min(hi, op === "<" ? px - MEDIA_STEP : px);
+  };
+  for (const query of media) {
+    if (/,|\b(?:not|or)\b/.test(query)) continue;
+    const ranged = query.replace(/\((min|max)-width\s*:\s*([^)]+)\)/g, (_, kind, length) => `(width ${kind === "min" ? ">=" : "<="} ${length.trim()})`);
+    for (const [, op, length] of ranged.matchAll(MEDIA_WIDTH_FIRST)) bound(op, length);
+    for (const [, length, op] of ranged.matchAll(MEDIA_LENGTH_FIRST)) bound(flipOp(op), length);
+  }
+  return [lo, hi];
+}
+
+/** Flag a rule whose blur, transform or filter traps a `position: fixed` rule nested under it in the same stylesheet and an overlapping `@media` width range. */
+export function checkFixedDescendantTraps(blocks, emit) {
+  const indexed = blocks.map((block) => ({ block, byProp: winningDecls(block.decls), widths: mediaWidthRange(block.media) }));
+  const fixedRules = indexed
+    .filter(({ byProp }) => /^fixed\b/i.test(byProp.get("position")?.value.trim() ?? ""))
+    .flatMap(({ block, widths }) => selectorList(block.selector).map((selector) => ({ selector, widths })));
+  if (fixedRules.length === 0) return;
+  for (const { block, byProp, widths } of indexed) {
+    const trap = CONTAINING_BLOCK_PROPS.map((prop) => byProp.get(prop)).find((d) => d && !/^none\b/i.test(d.value.trim()));
+    if (!trap) continue;
+    // A pseudo-element such as `header::before` can blur without becoming the containing block.
+    const ancestors = selectorList(block.selector).filter((sel) => !sel.includes("::"));
+    const nested = fixedRules.find(
+      (fixed) =>
+        Math.max(widths[0], fixed.widths[0]) <= Math.min(widths[1], fixed.widths[1]) &&
+        ancestors.some((anc) => fixed.selector.startsWith(anc) && /^(?:\s+|\s*>\s*)[^\s>+~]/.test(fixed.selector.slice(anc.length))),
+    );
+    if (nested) {
+      emit(trap.offset, "layout-containment-trap", "review", `\`${trap.prop}\` on \`${block.selector}\` makes it the containing block for the fixed \`${nested.selector}\`, so it scrolls and clips with that ancestor.`, RULE_REMEDIES["layout-containment-trap"].ancestor);
+    }
   }
 }
 
@@ -660,8 +737,10 @@ function parseTwOpacity(token) {
   return m ? parseFloat(m[1]) / 100 : 1;
 }
 
-function isNarrowBarToken(b) {
-  return /^(?:w-0\.5|w-1|w-1\.5|w-\[[2-8]px\]|min-w-\[[2-8]px\])$/.test(b);
+/** Return the width in px of a narrow bar token such as `w-0.5` or `w-[3px]`, or null. */
+function narrowBarPx(b) {
+  const m = /^(?:w-(0\.5|1|1\.5)|(?:min-)?w-\[([2-8])px\])$/.exec(b);
+  return m ? (m[2] ? Number(m[2]) : Number(m[1]) * 4) : null;
 }
 
 function isStretchBarToken(b) {
@@ -700,7 +779,7 @@ export function analyzeClassTokens(tokens, offset, tagName, isEmptyTag, fullTagT
   let hasFrostedWhiteBg = false;
   let hasBlackAlphaBg = false;
   let hasHugeBlur = false;
-  let insetTw = "";
+  let insetTw = null;
   let arbGlow = null;
   let largeShadow = false;
   let colorShadowToken = "";
@@ -718,10 +797,11 @@ export function analyzeClassTokens(tokens, offset, tagName, isEmptyTag, fullTagT
     if (tok.startsWith("before:") || tok.startsWith("after:")) {
       const pseudo = tok.startsWith("before:") ? "before" : "after";
       const sub = tok.slice(pseudo.length + 1);
-      if (!pseudoSides.has(pseudo)) pseudoSides.set(pseudo, { edge: false, narrow: false, stretch: false, bg: false });
+      if (!pseudoSides.has(pseudo)) pseudoSides.set(pseudo, { edge: false, narrowPx: null, stretch: false, bg: false });
       const st = pseudoSides.get(pseudo);
+      const barPx = narrowBarPx(sub);
       if (sub === "left-0" || sub === "start-0") st.edge = true;
-      else if (isNarrowBarToken(sub)) st.narrow = true;
+      else if (barPx !== null) st.narrowPx = barPx;
       else if (sub === "top-0" || isStretchBarToken(sub)) st.stretch = true;
       else if (isSolidBgToken(sub)) st.bg = true;
       continue;
@@ -777,7 +857,8 @@ export function analyzeClassTokens(tokens, offset, tagName, isEmptyTag, fullTagT
       }
     }
 
-    if (!insetTw && /^shadow-\[inset_([2-8])px_0(?:px)?_/i.test(b)) insetTw = b;
+    const insetBar = /^shadow-\[inset_([2-8])px_0(?:px)?_/i.exec(b);
+    if (!insetTw && insetBar) insetTw = { token: b, px: Number(insetBar[1]) };
     if (!arbGlow) {
       const gm = /^shadow-\[0_0_(\d+)px_([^\]]+)\]/i.exec(b);
       if (gm && parseInt(gm[1], 10) >= 20) arbGlow = { raw: b, color: gm[2].replace(/_/g, " ") };
@@ -807,7 +888,7 @@ export function analyzeClassTokens(tokens, offset, tagName, isEmptyTag, fullTagT
     if (/^bg-white\/(?:5|10|15|\[0\.0\d+\])$/.test(b)) hasFrostedWhiteBg = true;
     if (b.startsWith("bg-black/")) hasBlackAlphaBg = true;
 
-    if (isNarrowBarToken(b)) barNarrow = true;
+    if (narrowBarPx(b) !== null) barNarrow = true;
     if (isStretchBarToken(b)) barStretch = true;
     if (isSolidBgToken(b)) barBg = true;
     if (b.startsWith("animate-") || b.startsWith("cursor-")) hasAnimateOrCursor = true;
@@ -834,6 +915,7 @@ export function analyzeClassTokens(tokens, offset, tagName, isEmptyTag, fullTagT
   const effectiveLeftColor = leftBorderColor || fallbackColor;
   const effectiveTopColor = topBorderColor || fallbackColor;
   const isNavOrTab = /role=["']?(?:tab|tablist)|aria-current|aria-selected/i.test(fullTagText);
+  const isSelectedTag = /aria-current|aria-selected/i.test(fullTagText);
 
   let emittedBorderStripe = false;
   if (leftWidth > 0 || leftBorderColor) {
@@ -862,13 +944,13 @@ export function analyzeClassTokens(tokens, offset, tagName, isEmptyTag, fullTagT
   }
 
   for (const [pseudo, st] of pseudoSides) {
-    if (st.edge && st.narrow && st.stretch && st.bg) {
+    if (st.edge && st.narrowPx !== null && st.stretch && st.bg && !isActiveRail(isSelectedTag, st.narrowPx)) {
       emit(offset, "left-accent-bar", "fix", `Pseudo-element \`${pseudo}:\` draws a vertical left stripe.`, RULE_REMEDIES["left-accent-bar"].tw);
     }
   }
 
-  if (insetTw) {
-    emit(offset, "left-accent-bar", "fix", `Inset shadow \`${insetTw}\` draws a left edge stripe.`, RULE_REMEDIES["left-accent-bar"].tw);
+  if (insetTw && !isActiveRail(isSelectedTag, insetTw.px)) {
+    emit(offset, "left-accent-bar", "fix", `Inset shadow \`${insetTw.token}\` draws a left edge stripe.`, RULE_REMEDIES["left-accent-bar"].tw);
   }
 
   if (!emittedBorderStripe && isEmptyTag && (tagLow === "div" || tagLow === "span") && !hasAnimateOrCursor && barNarrow && barStretch && barBg && !/splitter|resize|divider|separator|cursor|caret/i.test(fullTagText)) {
@@ -885,6 +967,19 @@ export function analyzeClassTokens(tokens, offset, tagName, isEmptyTag, fullTagT
 
   if (hasHugeBlur && !MEDIA_TAGS.has(tagLow) && (baseSet.has("rounded-full") || baseSet.has("pointer-events-none") || baseSet.has("absolute") || baseSet.has("fixed"))) {
     emit(offset, "ambient-gradient-blob", "review", "Large blurred decorative background blob.", RULE_REMEDIES["ambient-gradient-blob"]);
+  }
+
+  if (baseSet.has("sticky")) {
+    // Only combine utilities that can apply together in the same variant.
+    for (const token of tokens.filter((t) => /(?:^|:)sticky$/.test(t))) {
+      const prefix = token.slice(0, token.lastIndexOf("sticky"));
+      const has = (key) => tokens.includes(key) || tokens.includes(prefix + key);
+      const column = has("flex-col") || has("flex-col-reverse");
+      const centered = column ? has("justify-center") : ["items-center", "content-center", "place-items-center", "place-content-center"].some(has);
+      if (!centered || !tokens.some((t) => /^(?:min-)?h-(?:screen|[sdl]vh|\[100[sdl]?vh\])$/.test(t.startsWith(prefix) ? t.slice(prefix.length) : t))) continue;
+      emit(offset, "sticky-viewport-gap", "review", STICKY_GAP, RULE_REMEDIES["sticky-viewport-gap"]);
+      break;
+    }
   }
 
   const isChromeOrScrim = tagLow === "header" || tagLow === "nav" || baseSet.has("sticky") || baseSet.has("fixed") || baseSet.has("inset-0") || hasBlackAlphaBg;

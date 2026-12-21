@@ -54,6 +54,9 @@
     "qa": {
       "enabled": true
     },
+    "react-skills": {
+      "enabled": true
+    },
     "remote-mcp-skills": {
       "enabled": true
     },
@@ -67,6 +70,9 @@
       "enabled": true
     },
     "swift-skills": {
+      "enabled": true
+    },
+    "catch-up": {
       "enabled": true
     },
     "test-audit": {

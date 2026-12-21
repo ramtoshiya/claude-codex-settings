@@ -10,6 +10,7 @@ import {
   CONTAINER_VARIANT_RE,
   INLINE_CONTROL_COMPONENTS,
   INLINE_CONTROL_TAGS,
+  INLINE_CONTROL_TRIGGER_RE,
   INTERACTIVE_PROP_RE,
   KPI_EXPR_RE,
   KPI_LITERAL_RE,
@@ -18,6 +19,8 @@ import {
   LABEL_BOX_SR_RE,
   LABEL_BOX_TOKEN_RE,
   LABEL_BOX_WIDTH_RE,
+  MAX_BP_TO_MIN_BP,
+  MAX_BREAKPOINT_PREFIXES,
   LEGAL_EXPR_CONST_RE,
   LEGAL_EXPR_PROP_RE,
   LEGAL_I18N_KEY_RE,
@@ -41,6 +44,7 @@ import {
 } from "./constants.mjs";
 import { parseLengthPx, splitTopLevel, stripVariantPrefix } from "./css.mjs";
 import {
+  areMutuallyExclusive,
   extractAttrValues,
   extractIconSymbols,
   extractJsStringChunks,
@@ -56,6 +60,7 @@ import {
   parseMarkupElements,
   unwrapFragments,
 } from "./dom.mjs";
+import { findBalancedEnd, isRegexStart, skipQuoted, skipRegexLiteral, skipTemplateLiteral } from "./mask.mjs";
 
 function isHeaderContainer(ancestors) {
   for (const anc of ancestors) {
@@ -521,28 +526,43 @@ function hasDirectInlineIcon(controlNode, iconSymbols) {
   return walk(controlNode);
 }
 
+function hasOwnVisibleText(node) {
+  return node.ownTexts.some((t) => /[A-Za-z0-9\p{L}]/u.test(t.text)) || node.ownExprs.some(isVisibleTextExpr);
+}
+
 function hasMultiLineCardStructure(controlNode) {
   let textBlockDivs = 0;
   let multiLine = false;
+  const hasVisibleBlockSiblings = (spanNode) => {
+    const parent = spanNode.parent;
+    if (!parent || parent === controlNode) return false;
+    return hasOwnVisibleText(parent) || parent.children.some((sib) => sib !== spanNode && hasSubtreeVisibleText(sib));
+  };
   const walk = (n) => {
     if (multiLine) return;
     if (n !== controlNode && CARD_BLOCK_TAGS.has(n.tagLow)) {
       multiLine = true;
       return;
     }
-    if (n !== controlNode && n.tagLow === "div") {
+    if (n !== controlNode && (n.tagLow === "div" || n.tagLow === "span")) {
       const nBase = getNodeBaseSet(n);
-      if ((nBase.has("flex-col") || nBase.has("flex-col-reverse")) && hasSubtreeVisibleText(n)) {
+      const nInline = getNodeInlineDecls(n);
+      if (
+        (nBase.has("flex-col") || nBase.has("flex-col-reverse") || isInlineFlexColumn(nInline)) &&
+        hasSubtreeVisibleText(n)
+      ) {
         multiLine = true;
         return;
       }
-      const hasDirectDivText =
-        n.ownTexts.some((t) => /[A-Za-z0-9\p{L}]/u.test(t.text)) ||
-        n.ownExprs.some(isVisibleTextExpr) ||
-        n.children.some((ch) => ch.tagLow !== "div" && hasSubtreeVisibleText(ch));
-      if (hasDirectDivText) {
+      const isSpan = n.tagLow === "span";
+      const isBlockSpan =
+        isSpan && (nBase.has("block") || nInline.some((d) => d.prop === "display" && /^block$/i.test(d.value)));
+      const countsAsTextBlock = isSpan
+        ? isBlockSpan && hasSubtreeVisibleText(n)
+        : hasOwnVisibleText(n) || n.children.some((ch) => ch.tagLow !== "div" && hasSubtreeVisibleText(ch));
+      if (countsAsTextBlock) {
         textBlockDivs++;
-        if (textBlockDivs >= 2) {
+        if (textBlockDivs >= 2 || (isSpan && hasVisibleBlockSiblings(n))) {
           multiLine = true;
           return;
         }
@@ -566,31 +586,81 @@ function hidesRowActions(node) {
     !tokens.some((t) => /^(?:sm|md|lg|xl|2xl):(?:flex|inline-flex|block|inline|grid|visible|opacity-100)$/.test(t));
 }
 
+const ROW_POSITIVE_DECISION_RE = /^(?:accept|approve|confirm|allow|merge|save|apply|restore|unlink|remove|delete|disconnect|revoke)$/i;
+const ROW_NEGATIVE_DECISION_RE = /^(?:dismiss|decline|reject|deny|cancel|ignore|discard|keep separate|keep|skip)$/i;
+
+function isBinaryDecisionPair(rowButtons) {
+  if (rowButtons.length !== 2) return false;
+  const [first, second] = rowButtons.map((btn) => staticControlLabel(btn, ""));
+  if (!first || !second) return false;
+  return (
+    (ROW_POSITIVE_DECISION_RE.test(first) && ROW_NEGATIVE_DECISION_RE.test(second)) ||
+    (ROW_POSITIVE_DECISION_RE.test(second) && ROW_NEGATIVE_DECISION_RE.test(first))
+  );
+}
+
+function isFullRowNavigationButton(node) {
+  if (node.tagLow !== "button") return false;
+  const base = getNodeBaseSet(node);
+  return base.has("w-full") && (base.has("text-left") || base.has("text-start")) && hasSubtreeVisibleText(node);
+}
+
+function rowBranchViolates(subset) {
+  const btns = subset.filter((item) => item.kind !== "link");
+  const buttons = btns.length;
+  const labeled = btns.filter((item) => item.kind === "labeled").length;
+  const namedIcons = btns.filter((item) => item.kind === "namedIcon").length;
+  const links = subset.length - buttons;
+  if (buttons <= 2 && buttons === namedIcons) return false;
+  if (links === 0 && isBinaryDecisionPair(btns.map((item) => item.node))) return false;
+  return labeled >= 2 || buttons >= 3 || (buttons - namedIcons >= 2 && links >= 1);
+}
+
+function firstConflictTernaryId(items) {
+  const seen = new Map();
+  for (const { node } of items) {
+    for (const [id, arm] of node.branchPath ?? []) {
+      const prev = seen.get(id);
+      if (prev === undefined) seen.set(id, arm);
+      else if (prev !== arm) return id;
+    }
+  }
+  return null;
+}
+
+function hasViolatingRowBranch(items, depth = 0) {
+  const ternaryId = firstConflictTernaryId(items);
+  if (ternaryId === null) return rowBranchViolates(items);
+  const keepArm = (arm) =>
+    items.filter(({ node }) => !node.branchPath?.some(([id, a]) => id === ternaryId && a !== arm));
+  return hasViolatingRowBranch(keepArm(0), depth + 1) || (depth < 8 && hasViolatingRowBranch(keepArm(1), depth + 1));
+}
+
 function checkRowActions(row, iconSymbols, emit) {
-  let buttons = 0;
-  let labeled = 0;
-  let namedIcons = 0;
-  let links = 0;
+  const items = [];
   const visit = (node) => {
     if (isListRow(node) || hidesRowActions(node)) return;
     if (/\srole\s*=\s*["'](?:navigation|checkbox|switch|radio|tab)["']/i.test(node.tagText)) return;
+    if (isFullRowNavigationButton(node)) {
+      items.push({ node, kind: "link" });
+      return;
+    }
     if (isButtonControl(node) || node.tagName.endsWith("Button") || getNodeBaseSet(node).has("button")) {
-      buttons++;
-      if (hasVisibleButtonText(node)) labeled++;
+      if (hasVisibleButtonText(node)) items.push({ node, kind: "labeled" });
       else if (
         (extractAttrValues(node.tagText, ["aria-label", "aria-labelledby"]).some((v) => v.kind === "expr" ? hasMeaningfulButtonExpr(v.body) : v.body.trim()) ||
-          hasSubtreeTag(node, (child) => (getNodeBaseSet(child).has("sr-only") || getNodeBaseSet(child).has("visually-hidden")) && hasVisibleButtonText(child))) &&
+          hasSubtreeTag(node, (child) => isSrOnlyNode(child) && hasVisibleButtonText(child))) &&
         (node.tagName.endsWith("IconButton") || hasDirectInlineIcon(node, iconSymbols))
-      ) namedIcons++;
+      ) items.push({ node, kind: "namedIcon" });
+      else items.push({ node, kind: "other" });
     } else if (node.tagLow === "a" || node.tagName.endsWith("Link")) {
-      links++;
+      items.push({ node, kind: "link" });
     } else {
       node.children.forEach(visit);
     }
   };
   row.children.forEach(visit);
-  if (buttons <= 2 && buttons === namedIcons) return;
-  if (labeled >= 2 || buttons >= 3 || (buttons >= 2 && links >= 1)) {
+  if (hasViolatingRowBranch(items)) {
     emit(row.openOffset, "crowded-row-actions", "review",
       "Several controls share a list row. Check whether each needs to be visible on every item.",
       RULE_REMEDIES["crowded-row-actions"]);
@@ -598,7 +668,13 @@ function checkRowActions(row, iconSymbols, emit) {
 }
 
 function checkUnalignedFlexControl(node, iconSymbols, emit) {
-  if (!INLINE_CONTROL_TAGS.has(node.tagLow) && !INLINE_CONTROL_COMPONENTS.has(node.tagName)) return;
+  if (
+    !INLINE_CONTROL_TAGS.has(node.tagLow) &&
+    !INLINE_CONTROL_COMPONENTS.has(node.tagName) &&
+    !INLINE_CONTROL_TRIGGER_RE.test(node.tagName)
+  ) {
+    return;
+  }
   const baseSet = getNodeBaseSet(node);
   if (!baseSet.has("flex") && !baseSet.has("inline-flex")) return;
   if (
@@ -686,10 +762,14 @@ function isAriaHiddenAttr(tagText) {
   return /\baria-hidden(?:\s*=\s*(?:["']true["']|\{\s*true\s*\})|(?=\s+(?:[A-Za-z_:@]|$)|\s*\/?>))/i.test(tagText);
 }
 
+function isSrOnlyNode(node, classes = getNodeBaseSet(node)) {
+  return classes.has("sr-only") || classes.has("visually-hidden");
+}
+
 function isHiddenTextNode(node, classes = getNodeBaseSet(node)) {
   if (node.tagLow === "svg" || node.tagLow === "title") return true;
   if (isAriaHiddenAttr(node.tagText)) return true;
-  return classes.has("sr-only") || classes.has("visually-hidden");
+  return isSrOnlyNode(node, classes);
 }
 
 function hasMeaningfulButtonExpr(expr) {
@@ -718,35 +798,28 @@ function hasVisibleButtonText(node, isHidden = isHiddenTextNode) {
 }
 
 function cascadeSingleVariant(variant) {
-  if (!variant) return [""];
+  if (MAX_BP_TO_MIN_BP.has(variant)) return cascadeSingleVariant(MAX_BP_TO_MIN_BP.get(variant));
   const bpIndex = BREAKPOINT_PREFIXES.indexOf(variant);
-  if (bpIndex > 0) return BREAKPOINT_PREFIXES.slice(0, bpIndex + 1);
+  if (bpIndex >= 0) {
+    // Include max-* ranges wider than the current min-width band (for example max-md at sm).
+    const activeMax = MAX_BREAKPOINT_PREFIXES.slice(0, MAX_BREAKPOINT_PREFIXES.length - bpIndex);
+    return ["", ...activeMax, ...BREAKPOINT_PREFIXES.slice(1, bpIndex + 1)];
+  }
   const cq = CONTAINER_VARIANT_RE.exec(variant);
   if (cq) {
     const step = CONTAINER_STEP_INDEX.get(cq[1]);
     const suffix = cq[2] || "";
-    const out = [""];
+    const out = ["", ...MAX_BREAKPOINT_PREFIXES];
     for (const [name, idx] of CONTAINER_STEP_INDEX) {
       if (idx <= step) out.push(`@${name}${suffix}:`);
     }
     return out;
   }
-  return ["", variant];
+  return ["", ...MAX_BREAKPOINT_PREFIXES, variant];
 }
 
 function cascadeLabelBoxVariants(state) {
-  if (!state) return [""];
-  const out = [""];
-  const seen = new Set(out);
-  for (const part of state.split("|")) {
-    for (const layer of cascadeSingleVariant(part)) {
-      if (!seen.has(layer)) {
-        seen.add(layer);
-        out.push(layer);
-      }
-    }
-  }
-  return out;
+  return [...new Set(state ? state.split("|").flatMap(cascadeSingleVariant) : cascadeSingleVariant(""))];
 }
 
 function expandLabelBoxStates(variants) {
@@ -755,6 +828,11 @@ function expandLabelBoxStates(variants) {
   const others = [];
   for (const variant of variants) {
     if (!variant) continue;
+    if (MAX_BP_TO_MIN_BP.has(variant)) {
+      const equiv = MAX_BP_TO_MIN_BP.get(variant);
+      if (equiv && !viewports.includes(equiv)) viewports.push(equiv);
+      continue;
+    }
     if (BREAKPOINT_PREFIXES.includes(variant)) {
       if (!viewports.includes(variant)) viewports.push(variant);
       continue;
@@ -853,12 +931,75 @@ function labelBoxHidden(node, variant) {
   return isHiddenTextNode(node, classes) || classes.has("hidden");
 }
 
+function findTopLevelTernary(expr) {
+  let brace = 0;
+  let paren = 0;
+  let bracket = 0;
+  let ternaryDepth = 0;
+  let questionIdx = -1;
+  let i = 0;
+  while (i < expr.length) {
+    const c = expr[i];
+    if (c === '"' || c === "'") {
+      i = skipQuoted(expr, i, { stopOnNewline: true });
+      continue;
+    }
+    if (c === "`") {
+      i = skipTemplateLiteral(expr, i);
+      continue;
+    }
+    if (c === "/" && isRegexStart(expr, i)) {
+      i = skipRegexLiteral(expr, i);
+      continue;
+    }
+    if (c === "{") brace++;
+    else if (c === "}" && brace > 0) brace--;
+    else if (c === "(") paren++;
+    else if (c === ")" && paren > 0) paren--;
+    else if (c === "[") bracket++;
+    else if (c === "]" && bracket > 0) bracket--;
+    else if (brace === 0 && paren === 0 && bracket === 0) {
+      if (c === "?" && expr[i + 1] !== "." && expr[i + 1] !== "?" && expr[i - 1] !== "?") {
+        if (ternaryDepth === 0 && questionIdx === -1) questionIdx = i;
+        ternaryDepth++;
+      } else if (c === ":" && ternaryDepth > 0) {
+        ternaryDepth--;
+        if (ternaryDepth === 0 && questionIdx !== -1) {
+          return { thenExpr: expr.slice(questionIdx + 1, i), elseExpr: expr.slice(i + 1) };
+        }
+      }
+    }
+    i++;
+  }
+  return null;
+}
+
+function stripOuterParens(expr) {
+  let text = expr.trim();
+  while (text.startsWith("(") && text.endsWith(")")) {
+    if (findBalancedEnd(text, 0, "(", ")") !== text.length - 1) break;
+    text = text.slice(1, -1).trim();
+  }
+  return text;
+}
+
+function staticLiteralExpr(expr) {
+  const clean = stripOuterParens(expr);
+  const simple = /^(?:"([^"]*)"|'([^']*)'|`([^`$]*)`)$/.exec(clean);
+  if (simple) return simple.slice(1).find((part) => part !== undefined);
+  const ternary = findTopLevelTernary(clean);
+  if (!ternary) return undefined;
+  const thenVal = staticLiteralExpr(ternary.thenExpr);
+  const elseVal = staticLiteralExpr(ternary.elseExpr);
+  if (thenVal === undefined || elseVal === undefined) return undefined;
+  return thenVal.length >= elseVal.length ? thenVal : elseVal;
+}
+
 function staticControlLabel(node, variant) {
   if (labelBoxHidden(node, variant)) return "";
-  const literal = (expr) => /^(?:"([^"]*)"|'([^']*)'|`([^`$]*)`)$/.exec(expr.trim())?.slice(1).find((part) => part !== undefined);
   const parts = node.selfClosing
-    ? extractAttrValues(node.tagText, ["label", "text", "children"]).map((value) => value.kind === "quoted" ? value.body : literal(value.body))
-    : [...node.ownTexts.map((part) => part.text), ...node.ownExprs.map((part) => literal(part.expr)),
+    ? extractAttrValues(node.tagText, ["label", "text", "children"]).map((value) => value.kind === "quoted" ? value.body : staticLiteralExpr(value.body))
+    : [...node.ownTexts.map((part) => part.text), ...node.ownExprs.map((part) => staticLiteralExpr(part.expr)),
       ...node.children.map((child) => staticControlLabel(child, variant))];
   return parts.some((part) => part === undefined) ? undefined : parts.join("").replace(/\s+/g, " ").trim();
 }
@@ -891,9 +1032,10 @@ function labelBoxPadding(classes, inline) {
   return sides[0] + sides[1];
 }
 
-function hasLabelBoxWidth(classes, inline) {
-  return [...classes].some((token) => /^(?:(?:max-)?w|size)-(?!auto$|none$).+/.test(token)) ||
-    inline.some(({ prop, value }) => /^(?:max-)?width$/.test(prop) && !/^(?:auto|none)$/.test(value));
+function hasLabelBoxWidth(classes, inline, { minWidth = false } = {}) {
+  const bound = minWidth ? "(?:max-|min-)?" : "(?:max-)?";
+  return [...classes].some((token) => new RegExp(`^(?:${bound}w|size)-(?!auto$|none$).+`).test(token)) ||
+    inline.some(({ prop, value }) => new RegExp(`^${bound}width$`).test(prop) && !/^(?:auto|none)$/.test(value));
 }
 
 function hasLabelBoxTruncate(classes) {
@@ -960,13 +1102,21 @@ function isHiddenAtBase(node, { skipConditional = true, classes = null, inline =
     const active =
       classes ??
       (() => {
-        const map = new Map();
+        const baseTokens = [];
+        const maxBuckets = new Map(MAX_BREAKPOINT_PREFIXES.map((p) => [p, []]));
         for (const tok of extractTagClasses(node.tagText, LABEL_BOX_TOKEN_RE, skipConditional)) {
           const base = stripVariantPrefix(tok);
-          if (base.length !== tok.length) continue;
-          const key = LABEL_BOX_CLASS_GROUPS.find((group) => group.test(base)) ?? base;
-          map.delete(key);
-          map.set(key, base);
+          const prefix = tok.slice(0, tok.length - base.length);
+          if (!prefix) baseTokens.push(base);
+          else if (maxBuckets.has(prefix)) maxBuckets.get(prefix).push(base);
+        }
+        const map = new Map();
+        for (const layer of [baseTokens, ...maxBuckets.values()]) {
+          for (const base of layer) {
+            const key = LABEL_BOX_CLASS_GROUPS.find((group) => group.test(base)) ?? base;
+            map.delete(key);
+            map.set(key, base);
+          }
         }
         return new Set(map.values());
       })();
@@ -1039,7 +1189,43 @@ function isVisibleActionButton(node) {
   if (node.tagName.endsWith("IconButton") || hasExplicitIsIconOnly(node.tagText)) return false;
   if (hasNodeRole(node, ACTION_ROW_BUTTON_SKIP_ROLES)) return false;
   if (isHiddenAtBase(node)) return false;
-  return hasVisibleButtonText(node);
+  return hasVisibleButtonText(node, (child) => labelBoxHidden(child, ""));
+}
+
+function actionRowSimultaneousGroups(buttons) {
+  if (buttons.length < 2) return [];
+  const armsByTernary = new Map();
+  for (const btn of buttons) {
+    for (const [id, arm] of btn.branchPath) {
+      armsByTernary.set(id, (armsByTernary.get(id) ?? 0) | (arm === 0 ? 1 : 2));
+    }
+  }
+  const splitIds = [...armsByTernary.entries()].filter(([, mask]) => mask === 3).map(([id]) => id).slice(0, 5);
+  if (!splitIds.length) return [buttons];
+  let assignments = [new Map()];
+  for (const id of splitIds) {
+    assignments = assignments.flatMap((prev) => [0, 1].map((arm) => new Map(prev).set(id, arm)));
+  }
+  return assignments.map((choice) =>
+    buttons.filter((btn) => btn.branchPath.every(([id, arm]) => !choice.has(id) || choice.get(id) === arm)),
+  );
+}
+
+function propagateBranchPath(nodes, baseBranch) {
+  if (!baseBranch.length) return;
+  for (const node of nodes) {
+    node.branchPath = [...baseBranch, ...node.branchPath];
+    propagateBranchPath(node.children, baseBranch);
+  }
+}
+
+function triggerNodes(ch, triggerAttr) {
+  if (ch._triggerNodes !== undefined) return ch._triggerNodes;
+  const wrapper = parseMarkupElements(`<div>{${triggerAttr.body}}</div>`, ".tsx").roots[0];
+  const nodes = wrapper ? wrapper.children : [];
+  propagateBranchPath(nodes, ch.branchPath);
+  ch._triggerNodes = nodes;
+  return nodes;
 }
 
 function shouldStopActionRowDescent(node) {
@@ -1064,12 +1250,16 @@ function shouldStopActionRowDescent(node) {
 function hasChildOwnActionRow(node) {
   const classes = labelBoxClasses(node, "");
   const inline = getNodeInlineDecls(node);
-  return isHorizontalFlexAtBase(classes, inline) && !wrapsOrScrollsAtBase(classes, inline) && countActionRowButtons(node) >= 2;
+  return (
+    isHorizontalFlexAtBase(classes, inline) &&
+    !wrapsOrScrollsAtBase(classes, inline) &&
+    actionRowSimultaneousGroups(actionRowButtons(node)).some((group) => group.length >= 2)
+  );
 }
 
-function countActionRowButtons(container) {
-  if (container._actionRowButtonCount !== undefined) return container._actionRowButtonCount;
-  let count = 0;
+function actionRowButtons(container) {
+  if (container._actionRowButtons !== undefined) return container._actionRowButtons;
+  const buttons = [];
   const visit = (children, depth) => {
     for (const ch of children) {
       if (ch.tagName === "") {
@@ -1078,7 +1268,10 @@ function countActionRowButtons(container) {
       }
       if (isHiddenAtBase(ch)) continue;
       if (isButtonControl(ch) || ch.tagName.endsWith("Button")) {
-        if (isVisibleActionButton(ch)) count++;
+        const triggerAttr =
+          ch.tagLow !== "button" ? extractAttrValues(ch.tagText, ["trigger"]).find((v) => v.kind === "expr") : null;
+        if (triggerAttr) visit(triggerNodes(ch, triggerAttr), depth + 1);
+        else if (isVisibleActionButton(ch)) buttons.push(ch);
         continue;
       }
       if (depth >= 3) continue;
@@ -1092,8 +1285,8 @@ function countActionRowButtons(container) {
     }
   };
   visit(container.children, 1);
-  container._actionRowButtonCount = count;
-  return count;
+  container._actionRowButtons = buttons;
+  return buttons;
 }
 
 const DATE_INPUT_TYPES = new Set(["date", "month", "time", "datetime-local", "week"]);
@@ -1187,6 +1380,22 @@ function hasDateLikeInput(container, cols) {
   });
 }
 
+// Two literal labels of up to 16 characters together, such as Cancel and Save, fit a 320px row when nothing
+// else shares the row and neither button sets its own width. Translated or dynamic labels can grow, so they keep the finding.
+function isShortStaticPair(row, buttons) {
+  const sharesRow =
+    row.ownTexts.length > 0 ||
+    row.ownExprs.length > 0 ||
+    unwrapFragments(row.children).some(
+      (child) => !buttons.includes(child) && !buttons.some((b) => areMutuallyExclusive(child, b)),
+    );
+  const setsWidth = (button) =>
+    hasLabelBoxWidth(new Set(labelBoxTokens(button).map(({ base }) => base)), getNodeInlineDecls(button), { minWidth: true });
+  if (buttons.length !== 2 || sharesRow || buttons.some(setsWidth)) return false;
+  const [first, second] = buttons.map((button) => staticControlLabel(button, ""));
+  return Boolean(first && second) && first.length + second.length <= 16;
+}
+
 function checkTightLabelBox(node, ancestors, emit, hiddenBaseAbove = false) {
   const report = (variant, problem) =>
     emit(node.openOffset, "tight-label-box", "review", problem, RULE_REMEDIES["tight-label-box"][variant]);
@@ -1232,7 +1441,7 @@ function checkTightLabelBox(node, ancestors, emit, hiddenBaseAbove = false) {
     !isSkippedActionRowContainer(node, ancestors) &&
     isHorizontalFlexAtBase(baseClasses, inline) &&
     !wrapsOrScrollsAtBase(baseClasses, inline) &&
-    countActionRowButtons(node) >= 2
+    actionRowSimultaneousGroups(actionRowButtons(node)).some((group) => group.length >= 2 && !isShortStaticPair(node, group))
   ) {
     return report("actionRow", "Horizontal flex row of labeled buttons has no wrap or mobile stack fallback.");
   }

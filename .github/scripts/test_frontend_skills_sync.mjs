@@ -21,7 +21,7 @@ const upstreams = {
     ...Object.fromEntries(renderers.map(name => [`skills/${name}/SKILL.md`, `---\nname: ${name}\ndescription: Render UI\n---\n\n# ${name}\n`])),
   },
   'vercel-writing-guidelines': {
-    'command.md': '---\ndescription: Review docs/prose for Vercel Writing Guidelines compliance\nargument-hint: <file-or-pattern>\n---\n\n# Writing Guidelines\n\nReview these files for compliance: $ARGUMENTS\n\n## Rules\n\n### Planning & content type\n\n- Every page has a plan referenced\n- Content type declared in `meta.contentType`: `Landing`\n- Multi-step flows wrapped in `<Steps/>` so structure is visible\n- Curly quotes `"` `"` and `\'` `\'`, not straight `"` or `\'`\n- Non-breaking spaces in `10&nbsp;MB`\n- Limit `we`: only for deliberate Vercel actions\n- Use plan-mode in your editor (Cursor, Claude) before letting the model write\n- **Accuracy**: screenshots use the ACME demo account\n\n### Review\n\n- Ping the team via the PR link\n\n### Anti-patterns (flag these)\n\n- Straight quotes (`"`, `\'`) instead of curly\n',
+    'command.md': '---\ndescription: Review docs/prose for Vercel Writing Guidelines compliance\nargument-hint: <file-or-pattern>\n---\n\n# Writing Guidelines\n\nReview these files for compliance: $ARGUMENTS\n\n## Rules\n\n### Planning & content type\n\n- Every page has a plan referenced\n- Title is user-shaped (the user\'s question), not feature-shaped (the engineer\'s name)\n- Content type declared in `meta.contentType`: `Landing`\n- Every page opens with a one-paragraph summary of what the page covers\n- Every major section opens with a summary sentence\n- Acronyms spelled out on first use: "Content Security Policy (CSP) blocks inline scripts"\n- Define every term the first time you use it (link to its conceptual page)\n- Explain what every code block does in text (don\'t drop and run)\n- Define every term the first time it appears, link to its conceptual page\n- Multi-step flows wrapped in `<Steps/>` so structure is visible\n- Curly quotes `"` `"` and `\'` `\'`, not straight `"` or `\'`\n- Non-breaking spaces in `10&nbsp;MB`\n- Limit `we`: only for deliberate Vercel actions\n- `very`, `just`: filler; cut or rewrite\n- **Accuracy**: code samples run; screenshots use the ACME demo account\n- **Readability**: topics start with summaries\n- **Commands**: `lint; test` runs in order\n\n```ts\nconst ok = true; run(ok)\n```\n\ncontent/docs/ai-gateway.mdx:18 - acronym AI Gateway used before being spelled out\n\n### Review\n\n- Ping the team via the PR link\n\n### AI workflow\n\n- Use plan-mode in your editor (Cursor, Claude) before letting the model write\n\n### Anti-patterns (flag these)\n\n- Straight quotes (`"`, `\'`) instead of curly\n',
   },
   'openai-plugins': {
     'plugins/build-web-apps/skills/frontend-app-builder/SKILL.md': '---\nname: frontend-app-builder\ndescription: Build Web Apps upstream\n---\n\n# Frontend App Builder\n\nBuild things.\n',
@@ -83,7 +83,9 @@ test('repeat sync keeps repo-owned frontend guidance', async (t) => {
   assert.match(writing, /^---\nname: writing-guidelines\n/)
   assert.match(writing, /\nlicense: MIT\n/)
   assert.doesNotMatch(writing, /vercel/i)
-  assert.doesNotMatch(writing, /meta\.contentType|<Steps\/>|Curly quotes|Non-breaking spaces|Straight quotes|\bCursor\b|ACME demo account|### Review/)
+  assert.doesNotMatch(writing, /meta\.contentType|<Steps\/>|Curly quotes|Non-breaking spaces|Straight quotes|\bCursor\b|ACME demo account|### (?:Review|AI workflow|Anti-patterns)/)
+  assert.match(writing, /filler\. Cut or rewrite\n- \*\*Accuracy\*\*: code samples run, screenshots use representative demo data\n/)
+  assert.match(writing, /`lint; test` runs in order\n\n```ts\nconst ok = true; run\(ok\)\n```/)
   const libFiles = (await readdir(join(repo, skills, 'product-ui-design/scripts/lib')))
     .filter((name) => name.endsWith('.mjs'))
     .sort()

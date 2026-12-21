@@ -165,7 +165,7 @@ Use `simplify` in Codex, Cursor, or Antigravity to review your staged or committ
 
 **Hooks:**
 
-- [`guard.py`](./plugins/simplify/hooks/scripts/guard.py) - Require a completed /simplify run before each Codex commit, unless you explicitly ask to skip it for one commit
+- [`guard.py`](./plugins/simplify/hooks/scripts/guard.py) - Require a completed /simplify run before each commit in Claude Code, Codex or Antigravity, unless you explicitly ask to skip it for one commit
 
 </details>
 
@@ -221,7 +221,7 @@ Ask a Fable 5.1 reviewer to challenge a plan or conclusion from Codex, Cursor, o
 | ----------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------- |
 | `claude plugin install codex-advisor@claude-settings` | `codex plugin add codex-advisor@claude-settings` | `uv run .github/scripts/antigravity.py install codex-advisor` |
 
-Ask GPT-6 Astra to challenge a plan before you build it, the cross-model check the built-in advisor cannot give you. Claude Code attaches the recent conversation, so "ask the codex advisor" is enough. Codex, Cursor, and Antigravity reach the same reviewer. Needs the Codex CLI signed in.
+Ask GPT-6 Astra to challenge a plan before you build it. Claude Code attaches the recent conversation, so "ask the codex advisor" is enough. Codex, Cursor, and Antigravity reach the same reviewer. Needs the Codex CLI signed in.
 
 **Agents:**
 
@@ -370,21 +370,26 @@ Python coding guidelines grounded in authoritative sources: PEP 8, PEP 20 (Zen o
 </details>
 
 <details>
-<summary><strong>swift-skills</strong> - Review SwiftUI code and verify signed, notarized Mac app releases.</summary>
+<summary><strong>swift-skills</strong> - Review SwiftUI, concurrency, testing, macOS patterns and notarized Mac releases.</summary>
 
-Review and audit SwiftUI changes, then verify Developer ID, notarization and Sparkle updates for Mac releases.
+Review SwiftUI, Swift Concurrency and Swift Testing changes, follow macOS AppKit patterns, audit SwiftUI source and verify Developer ID, notarization and Sparkle updates for Mac releases.
 
 | Claude Code                                          | Codex CLI                                       | Antigravity CLI                                              |
 | ---------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------ |
 | `claude plugin install swift-skills@claude-settings` | `codex plugin add swift-skills@claude-settings` | `uv run .github/scripts/antigravity.py install swift-skills` |
 
-| Skill                                                                                     | What it does                             | Download                                                                                                    |
-| ----------------------------------------------------------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| [`swiftui-best-practices`](./plugins/swift-skills/skills/swiftui-best-practices/SKILL.md) | SwiftUI development and review guidance  | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/swiftui-best-practices.zip) |
-| [`swiftui-audit`](./plugins/swift-skills/skills/swiftui-audit/SKILL.md)                   | Find SwiftUI API and identity issues     | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/swiftui-audit.zip)          |
-| [`macos-release`](./plugins/swift-skills/skills/macos-release/SKILL.md)                   | Verify signing, notarization and updates | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/macos-release.zip)          |
+| Skill                                                                                     | What it does                                              | Download                                                                                                    |
+| ----------------------------------------------------------------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| [`swiftui-best-practices`](./plugins/swift-skills/skills/swiftui-best-practices/SKILL.md) | SwiftUI development and review guidance                   | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/swiftui-best-practices.zip) |
+| [`swift-concurrency`](./plugins/swift-skills/skills/swift-concurrency/SKILL.md)           | Async/await, actors, Sendable and Swift 6 migration       | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/swift-concurrency.zip)      |
+| [`swift-testing`](./plugins/swift-skills/skills/swift-testing/SKILL.md)                   | Macros, parameterized suites, traits and XCTest migration | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/swift-testing.zip)          |
+| [`macos-app-patterns`](./plugins/swift-skills/skills/macos-app-patterns/SKILL.md)         | AppKit/SwiftUI coordinators, overlays and test isolation  | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/macos-app-patterns.zip)     |
+| [`swiftui-audit`](./plugins/swift-skills/skills/swiftui-audit/SKILL.md)                   | Find SwiftUI API and identity issues                      | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/swiftui-audit.zip)          |
+| [`macos-release`](./plugins/swift-skills/skills/macos-release/SKILL.md)                   | Verify signing, notarization and updates                  | [ZIP](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/macos-release.zip)          |
 
 Pairs naturally with `apple-app-skills` for App Store and TestFlight releases.
+
+Upstreams: [twostraws/SwiftUI-Agent-Skill](https://github.com/twostraws/SwiftUI-Agent-Skill), [AvdLee/Swift-Concurrency-Agent-Skill](https://github.com/AvdLee/Swift-Concurrency-Agent-Skill), [AvdLee/Swift-Testing-Agent-Skill](https://github.com/AvdLee/Swift-Testing-Agent-Skill)
 
 </details>
 
@@ -754,7 +759,7 @@ Choose the Cloudflare services your project needs, then load the relevant specia
 | `claude plugin install modern-web-guidance@claude-settings` | `codex plugin add modern-web-guidance@claude-settings` | `uv run .github/scripts/antigravity.py install modern-web-guidance` |
 
 - Look up a platform decision such as accessible error announcements, browser support or CSS fallbacks. The pinned CLI requires Node 22+ and npm.
-- Build and publish Manifest V3 extensions with guidance for popup, background and content scripts.
+- Build and publish Manifest V3 extensions with guidance for service worker startup, tab lifecycle, popup checks and store reviews.
 
 | Skill                                                                                    | Download                                                                                                 |
 | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
@@ -968,7 +973,7 @@ Ultralytics Platform API flows and YOLO26 training know-how, plus auto-formattin
 
 **Hooks:**
 
-- [`post_write.py`](./plugins/ultralytics-dev/hooks/scripts/post_write.py) - Formats each Python, Markdown, shell, and web file you change with the Ultralytics Actions format rules
+- [`post_write.py`](./plugins/ultralytics-dev/hooks/scripts/post_write.py) - Formats each Python, Markdown, shell, and web file you change with Ruff, shfmt, and (when configured or using Ultralytics Actions) Prettier
 - [`block_force_push.py`](./plugins/ultralytics-dev/hooks/scripts/block_force_push.py) - Block force-push and rebase
 
 Install `uv`, Node.js, and `shfmt` first ([setup](INSTALL.md#code-quality-tools)).
@@ -1240,6 +1245,29 @@ References are tied to one upstream release. The two skills work together and ca
 </details>
 
 <details>
+<summary><strong>redalert</strong> - Route OpenShip alerts to T3 Code</summary>
+
+| Claude Code                                             | Codex CLI                                          | Cursor                                            | Antigravity CLI                                                 |
+| ------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------- | --------------------------------------------------------------- |
+| `claude plugin install redalert@claude-settings` | `codex plugin add redalert@claude-settings` | Run `agent`, enter `/plugin`, and install by name | `uv run .github/scripts/antigravity.py install redalert` |
+
+**Skills CLI**
+
+```bash
+npx skills add https://github.com/fcakyon/claude-codex-settings/tree/main/plugins/redalert --skill '*'
+```
+
+Send failed user journeys from OpenShip to signed T3 Code webhooks.
+
+**Skills** (ZIP for claude.ai, Claude Code, Cursor, Codex, VS Code):
+
+| Skill                                                                          | Description                             | ZIP                                                                                                                                                                    |
+| ------------------------------------------------------------------------------ | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`redalert`](./plugins/redalert/skills/redalert/SKILL.md) | Monitor user journeys and triage failures | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/redalert.zip) |
+
+</details>
+
+<details>
 <summary><strong>reusable-app-components</strong> - Reuse tested app journeys with code, design and integration checks</summary>
 
 | Claude Code                                                     | Codex CLI                                                  | Cursor                                            | Antigravity CLI                                                         |
@@ -1362,6 +1390,35 @@ Pairs naturally with `qa` and `remote-mcp-skills`.
 </details>
 
 <details>
+<summary><strong>catch-up</strong> - Refresh active branches or close obsolete pull requests and clean up their worktrees</summary>
+
+| Claude Code | Codex CLI | Cursor | Antigravity CLI |
+| --- | --- | --- | --- |
+| `claude plugin install catch-up@claude-settings` | `codex plugin add catch-up@claude-settings` | Run `agent`, enter `/plugin`, and install by name | `uv run .github/scripts/antigravity.py install catch-up` |
+
+**Skills CLI**
+
+```bash
+npx skills add https://github.com/fcakyon/claude-codex-settings/tree/main/plugins/catch-up --skill '*'
+```
+
+Ask “catch me up” when you return to an old task. Adapted from [Tstack's Catch Up](https://github.com/t3dotgg/tstack/tree/main/skills/catch-up).
+
+- Checks current code and pull requests to see whether the task still matters.
+- If the approach still fits, rebases the branch, runs focused checks and updates an open PR with `--force-with-lease`.
+- If the task is obsolete, closes its own PRs and obsolete issues, posts any handoff, removes clean task worktrees and settles the thread in T3 Code.
+
+Saying “catch up” authorizes these actions automatically.
+
+**Skills** (ZIP for claude.ai, Claude Code, Cursor, Codex, VS Code):
+
+| Skill | Description | ZIP |
+| --- | --- | --- |
+| [`catch-up`](./plugins/catch-up/skills/catch-up/SKILL.md) | Refresh active work or clean up a finished task | [![ZIP](https://img.shields.io/badge/⬇%20ZIP-2ea44f?style=flat-square)](https://github.com/fcakyon/claude-codex-settings/releases/latest/download/catch-up.zip) |
+
+</details>
+
+<details>
 <summary><strong>test-audit</strong> - Keep only tests that catch real bugs, and prune ones that just restate the code</summary>
 
 | Claude Code                                        | Codex CLI                                     | Cursor                                            | Antigravity CLI                                            |
@@ -1459,8 +1516,7 @@ Configuration in [`.claude/settings.json`](./.claude/settings.json):
 - **Environment**: bash working directory, telemetry disabled, MCP output limits
 - **Permissions**: bash commands, git operations, MCP tools
 - **Auto mode**: `auto` permission mode with a custom `autoMode` classifier block in [`.claude/settings.json`](./.claude/settings.json) - see the [auto mode config reference](https://code.claude.com/docs/en/auto-mode-config) for what each rule section does, and run `claude auto-mode defaults` to print the current built-in block and allow rules
-- **Advisor**: the built-in [advisor tool](https://code.claude.com/docs/en/advisor) uses Fable 5.1. For a review outside the Claude family, use [`codex-advisor`](./plugins/codex-advisor)
-- **Plugins**: `codex-advisor` is enabled in both Claude Code and Codex. Both leave `intelligent-compact` turned off. Standalone `fable-advisor` stays enabled only in Codex
+- **Plugins**: `codex-advisor` is enabled in both Claude Code and Codex. Both leave `intelligent-compact` turned off. `fable-advisor` stays enabled only in Codex
 
 </details>
 

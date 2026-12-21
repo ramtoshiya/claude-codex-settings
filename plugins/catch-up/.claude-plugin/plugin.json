@@ -1,0 +1,6 @@
+{
+  "name": "catch-up",
+  "version": "2.0.0",
+  "description": "Refresh active branches or close obsolete pull requests and clean up their worktrees.",
+  "license": "MIT"
+}

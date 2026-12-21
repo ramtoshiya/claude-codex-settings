@@ -312,6 +312,9 @@ test('uncaught page errors fail a case unless it allows them, and overflow names
         await qa.assert.rejects(qa.assertLabelFitsHeight(control, 'span'), /Expected rendered label text/);
         await control.locator('span').evaluate(el => el.innerHTML = '<b>A long label with several words in it</b><i style="position:absolute;top:500px;height:8px"></i>');
         await qa.assertLabelFitsHeight(control, 'span');
+        await control.locator('i').evaluate(el => el.textContent = 'suffix');
+        await qa.assert.rejects(qa.assertLabelFitsHeight(control, 'span'), /Label spans y=/);
+        await control.locator('i').evaluate(el => el.remove());
         await control.locator('span').evaluate(el => el.style.whiteSpace = 'normal');
         qa.assert.deepEqual(await qa.overflow(page), [], 'The broken control still fits the viewport');
         await qa.assertLabelFitsHeight(control, 'span');
@@ -332,7 +335,7 @@ test('uncaught page errors fail a case unless it allows them, and overflow names
     assert.deepEqual(error.pageErrors, [{url: `${base}/error`, message: 'boom'}], 'Errors keep their page address without the query');
     assert.match(result.stdout, new RegExp(`^ {2}pageerror ${base}/error boom$`, 'm'));
     assert.equal(allowed.status, 'pass');
-    assert.equal(labelHeight.assertions, 4);
+    assert.equal(labelHeight.assertions, 6);
     assert.match(labelHeight.reason, /Label spans y=/);
     assert.equal(overflow.reason, `AssertionError: The page fits (actual [ 'div#wide.strip.row right=2000' ], expected [])`);
   } finally {
@@ -560,7 +563,7 @@ test('assertInlineAlignment catches wrapper margin overflow and unaligned flex r
     </button>
   `);
   const valid = await assertInlineAlignment(page, {ignoreSelector: '.skip-align'});
-  assert.equal(valid.checked, 2);
+  assert.equal(valid.checked, 3);
   assert.deepEqual(valid.violations, []);
 
   await page.setContent(`
@@ -599,6 +602,96 @@ test('assertInlineAlignment catches wrapper margin overflow and unaligned flex r
   assert.equal(report.results[0].assertions, 2);
   assert.equal(report.results[1].status, 'fail');
   assert.match(report.results[1].reason, /Inline icon alignment failed.*flex row missing align-items: center/);
+});
+
+test('assertInlineAlignment catches positioned select indicators and off-center boxed labels while sparing badges, multi-line boxes, underlined tabs, and vertical tabs', {skip: !process.env.QA_BROWSER_EXECUTABLE}, async t => {
+  const {assertInlineAlignment, assertLocaleFit} = await import('../scripts/layout.mjs');
+  const root = await mkdtemp(path.join(tmpdir(), 'qa-select-alignment-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const context = await openBrowser({root, browser: {actionDelayMs: 0}}, root, []);
+  t.after(() => context.close());
+  const page = await context.newPage();
+
+  // 1. HeroUI-like Select.Trigger with align-items: normal, py-0, and an absolutely centered indicator chevron
+  await page.setContent(`
+    <style>
+      body { font: 14px/20px sans-serif; margin: 16px; }
+      .select__trigger { position: relative; display: inline-flex; height: 28px; min-height: 28px; padding: 0 28px 0 10px; border: 0; border-radius: 999px; background: #e8e5e0; font-size: 13px; }
+      .select__value { flex: 1; text-align: start; font-size: 14px; line-height: 20px; }
+      .select__indicator { position: absolute; inset-block: 0; right: 8px; margin-block: auto; display: flex; align-items: center; justify-content: center; width: 14px; height: 14px; }
+      .tab { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 64px; padding: 8px 4px; }
+      .underline-tab { border: 0; border-bottom: 2px solid #111; background: transparent; padding: 2px 10px 10px; }
+      .corner-dot { position: absolute; top: 8px; right: 6px; width: 8px; height: 8px; }
+      .corner-badge { position: absolute; top: 6px; right: 6px; width: 16px; height: 16px; }
+      .outside-badge { position: absolute; top: -4px; right: -4px; width: 10px; height: 10px; }
+      .pill-btn { position: relative; display: inline-flex; align-items: center; height: 40px; padding: 0 28px 0 12px; background: #eee; border: 0; }
+      .bad-text-btn { display: inline-flex; height: 32px; padding: 0 12px; background: #eee; border: 0; font: 13px/18px sans-serif; }
+      .multiline-card-btn { width: 140px; height: 72px; padding: 6px 12px 18px; background: #eee; font: 14px/18px sans-serif; }
+    </style>
+    <div id="bad-select">
+      <button role="combobox" class="select__trigger">
+        <span class="select__value">Due: any time</span>
+        <span class="select__indicator"><svg width="14" height="14" viewBox="0 0 16 16"></svg></span>
+      </button>
+      <button class="bad-text-btn">Filters</button>
+      <summary style="display:inline-flex;height:32px;padding:0 12px;background:#eee"><span>Details</span></summary>
+    </div>
+    <div id="standalone-bad-boxed">
+      <button class="bad-text-btn">Filters only</button>
+    </div>
+    <div id="standalone-clean-boxed">
+      <button class="pill-btn" style="padding:0 12px">Centered box</button>
+    </div>
+    <div id="clean-controls">
+      <button role="combobox" class="select__trigger" style="align-items:center">
+        <span class="select__value">Due: any time</span>
+        <span class="select__indicator"><svg width="14" height="14" viewBox="0 0 16 16"></svg></span>
+      </button>
+      <button class="pill-btn">Messages<svg class="corner-dot" viewBox="0 0 8 8"></svg></button>
+      <button class="pill-btn">Unread<svg class="corner-badge" viewBox="0 0 16 16"></svg></button>
+      <button class="pill-btn">Alerts<svg class="outside-badge" viewBox="0 0 10 10"></svg></button>
+      <div role="button" class="multiline-card-btn">Two lines inside card button</div>
+      <button role="tab" class="underline-tab">Overview</button>
+      <button role="tab" class="tab">
+        <svg width="20" height="20" viewBox="0 0 20 20"></svg>
+        <span>Home</span>
+        <svg class="corner-dot" viewBox="0 0 8 8"></svg>
+      </button>
+    </div>
+  `);
+
+  const badResult = await assertInlineAlignment(page, {root: '#bad-select'}, noThrow);
+  assert.ok(badResult.violations.some(v => v.kind === 'positioned-indicator' && v.label === 'Due: any time' && v.diagnosis.includes('align-items: normal')), JSON.stringify(badResult.violations));
+  assert.ok(badResult.violations.some(v => v.kind === 'label-off-center' && v.label === 'Filters'), JSON.stringify(badResult.violations));
+  assert.ok(badResult.violations.some(v => v.kind === 'label-off-center' && v.label === 'Details'), JSON.stringify(badResult.violations));
+
+  await assert.rejects(
+    assertInlineAlignment(page, {root: '#standalone-bad-boxed'}),
+    /Inline icon alignment failed \(1\/1\): button\.bad-text-btn "Filters only" deltaY=.*boxCenterY=/,
+  );
+  const cleanBoxResult = await assertInlineAlignment(page, {root: '#standalone-clean-boxed'});
+  assert.equal(cleanBoxResult.checked, 1);
+
+  const cleanResult = await assertInlineAlignment(page, {root: '#clean-controls'});
+  assert.equal(cleanResult.checked, 4, 'Combobox plus three boxed pill buttons are checked while in-box badges, multi-line boxed button, underlined tab, and vertical tab are spared');
+  assert.deepEqual(cleanResult.violations, []);
+
+  // Verify assertLocaleFit forwarding non-interactive selectors does not trigger label-off-center on headings or table headers
+  await assertLocaleFit(page, {
+    locales: ['en'],
+    checkInlineAlignment: true,
+    selector: 'button, h2, th',
+    async switchLocale(_locale, target) {
+      await target.setContent(`
+        <!doctype html>
+        <html lang="en">
+          <button style="height:32px;padding:0 12px;background:#eee;border:0">Save</button>
+          <h2 style="height:48px;padding:2px 0 12px;background:#eee;border-bottom:1px solid #ccc;font:16px/20px sans-serif">Section</h2>
+          <table><tr><th style="height:48px;vertical-align:top;background:#eee;padding:4px 8px">Header</th></tr></table>
+        </html>
+      `);
+    },
+  });
 });
 
 test('assertTextFit detects clipping, ellipsis, extrusion, and tight edges in translated controls', {skip: !process.env.QA_BROWSER_EXECUTABLE}, async t => {
@@ -663,6 +756,164 @@ test('assertTextFit detects clipping, ellipsis, extrusion, and tight edges in tr
   const extra = await assertTextFit(page, {extraSelector: '#custom', ignoreSelector: '#rail', locale: 'de'}, noThrow);
   assert.equal(extra.locale, 'de');
   assert.ok(extra.violations.some(({target}) => target === 'div#custom'));
+});
+
+for (const engine of process.env.QA_WEBKIT ? ['chromium', 'webkit'] : ['chromium']) {
+  test(`text fit detects stranded words in rendered headings and subtitles in ${engine}`, {skip: engine === 'chromium' && !process.env.QA_BROWSER_EXECUTABLE}, async t => {
+    const {assertLayout, assertTextFit, assertLocaleFit, overflow} = await import('../scripts/layout.mjs');
+    const root = await mkdtemp(path.join(tmpdir(), 'qa-stranded-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const context = await openBrowser({root, browser: {actionDelayMs: 0}}, root, [], undefined, engine);
+    t.after(() => context.close());
+    const page = await context.newPage();
+    await page.setContent(`
+      <style>
+        h1,h2,h3,p,div { font: 16px/24px monospace; margin:0; width:25ch }
+        #split { width:12ch }
+        #rtl { width:max-content }
+        #balanced { width:18ch }
+        .center { width:19ch; text-align:center }
+      </style>
+      <header id="intro">
+        <h1>Make room for more movie nights.</h1>
+        <p>Choose what to skip. Keep love.</p>
+      </header>
+      <h2 id="split">Hemen <em>film</em> <b>iz<span hidden> </span>le</b><span style="position:absolute"><br>badge</span><br hidden><span hidden> hidden words</span></h2>
+      <div id="rtl" role="heading" dir="rtl">نختار هذا الفيلم</div>
+      <h2 id="mixed" style="width:12ch">Visit <bdo dir="rtl">any alternative</bdo></h2>
+      <h2 id="vertical" style="writing-mode:vertical-rl;height:12ch;width:auto">First second third</h2>
+      <h2 class="center" id="short">Your next meeting, now.</h2>
+      <h2 class="center" id="offset" style="text-align-last:left">Your next meeting, remembered.</h2>
+      <h2 class="center" id="three">Bring everyone to your next meeting, remembered.</h2>
+      <header><h3>Why it matters</h3><p class="center" id="subtitle">Your next meeting, remembered.</p></header>
+      <section>
+        <h2 class="center">Your next meeting, remembered.</h2>
+        <h2 class="center" style="width:16ch">Keep this draft available</h2>
+        <div class="center" role="heading">Your <em>next</em> meeting, <b>remem</b>bered.</div>
+        <h3>Choose any <span style="display:flex">plan</span></h3>
+        <h3>Choose any <span style="display:grid">plan</span></h3>
+        <h3>Choose any <span style="display:inline-block;width:4ch">free plan</span></h3>
+        <h3 style="white-space:pre-line">Choose any\nplan</h3>
+        <h3>Choose <span style="vertical-align:1em">any</span> plan</h3>
+        <h2 id="balanced">Make room for more movie nights.</h2>
+        <h2>Make room for more movie<br>nights.</h2>
+        <h3>Make room for more movie <span style="display:block">nights.</span></h3>
+        <h2 style="width:18ch">Make room for mo<em>vie</em> nights.</h2>
+        <h3 style="width:7ch">Monthly plans</h3>
+        <p>Make room for more movie nights.</p>
+      </section>
+    `);
+    await page.locator('#rtl').evaluate(el => {
+      const range = document.createRange();
+      range.setStart(el.firstChild, 0);
+      range.setEnd(el.firstChild, el.textContent.lastIndexOf(' '));
+      el.style.width = Math.ceil(range.getBoundingClientRect().width + 1) + 'px';
+    });
+    assert.deepEqual(await overflow(page), []);
+    const result = await assertTextFit(page, {}, noThrow);
+    assert.deepEqual(result.violations.map(v => [v.kind, v.target, v.word]), [
+      ['stranded-word', 'h1', 'nights.'], ['stranded-word', 'p', 'love.'],
+      ['stranded-word', 'h2#split', 'izle'], ['stranded-word', 'div#rtl', 'الفيلم'],
+      ['stranded-word', 'h2#mixed', 'alternative'], ['stranded-word', 'h2#vertical', 'third'],
+      ['stranded-word', 'h2#short.center', 'now.'], ['stranded-word', 'h2#offset.center', 'remembered.'],
+      ['stranded-word', 'h2#three.center', 'remembered.'],
+      ['stranded-word', 'p#subtitle.center', 'remembered.'],
+    ]);
+    await assert.rejects(assertLayout(page, {root: 'header', viewports: [390]}), /390x900.*stranded-word.*nights.*text-wrap: balance/);
+    await assertTextFit(page, {root: 'section'});
+    await assertTextFit(page, {root: 'header', allowStrandedWordSelector: 'header'});
+    await page.addStyleTag({content: 'header { text-wrap: balance }'});
+    await assertLocaleFit(page, {root: '#intro', locales: ['en'], switchLocale: async () => {}});
+  });
+}
+
+test('default text fit catches boxed labels inside roomy controls and standalone badges', {skip: !process.env.QA_BROWSER_EXECUTABLE}, async t => {
+  const {assertTextFit, overflow} = await import('../scripts/layout.mjs');
+  const root = await mkdtemp(path.join(tmpdir(), 'qa-badge-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const context = await openBrowser({root, browser: {actionDelayMs: 0}}, root, []);
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.setContent(`
+    <style>
+      button { width:260px }
+      span { display:inline-flex; font:16px/24px monospace; white-space:nowrap; width:18px }
+      #nested { border:1px solid green }
+      #solo, #grid { background:#eee; white-space:normal }
+      #grid { display:inline-block }
+    </style>
+    <button><span id="nested"><i></i>AHP</span></button>
+    <div style="display:flex"><span id="solo"><b>SHM</b></span></div>
+    <div style="display:grid"><span id="grid"><b>ABC</b></span></div>
+    <span>Unboxed</span>
+  `);
+  assert.deepEqual(await overflow(page), []);
+  await assertTextFit(page, {selector: 'button'});
+  const result = await assertTextFit(page, {}, noThrow);
+  assert.deepEqual(result.violations.map(v => [v.kind, v.label]), [['extruded-x', 'AHP'], ['extruded-x', 'SHM'], ['extruded-x', 'ABC']]);
+  await assert.rejects(assertTextFit(page, {root: 'button'}), /extruded-x span#nested "AHP"/);
+  await page.addStyleTag({content: 'span { width:max-content }'});
+  await assertTextFit(page);
+});
+
+test('layout measures the preview inside a sticky wrapper at each viewport height', {skip: !process.env.QA_BROWSER_EXECUTABLE}, async t => {
+  const {assertLayout} = await import('../scripts/layout.mjs');
+  const root = await mkdtemp(path.join(tmpdir(), 'qa-gap-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const context = await openBrowser({root, browser: {actionDelayMs: 0}}, root, []);
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.setContent('<main><p style="margin:0">Tour</p><div style="position:sticky;top:0;display:grid;align-items:center;height:100vh"><section style="height:500px"></section></div></main>');
+  const options = {root: 'main', viewports: [{width: 1200, height: 600}, {width: 1200, height: 1000}],
+    verticalGap: {from: 'p', to: 'section', maxPx: 64}};
+  await assert.rejects(assertLayout(page, options), /1200x1000.*Vertical gap from p to section is 250px/);
+  await page.addStyleTag({content: 'main > div {height:auto !important;margin-top:40px}'});
+  const result = await assertLayout(page, options);
+  assert.deepEqual(result.locales.map(row => row.verticalGap.px), [40, 40]);
+  await page.locator('section').evaluate(el => { el.hidden = true; });
+  await assert.rejects(assertLayout(page, options), /visible verticalGap target/);
+});
+
+test('layout rejects empty scopes, runs requested hit tests and restores numeric viewports', {skip: !process.env.QA_BROWSER_EXECUTABLE}, async t => {
+  const {assertLayout, assertLocaleFit, assertTextFit, assertControlFit, assertInlineAlignment} = await import('../scripts/layout.mjs');
+  const root = await mkdtemp(path.join(tmpdir(), 'qa-layout-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const context = await openBrowser({root, browser: {actionDelayMs: 0}}, root, []);
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.setContent('<main><button>Save</button></main><aside hidden><button>Hidden</button></aside>');
+  for (const run of [assertTextFit, assertControlFit, assertInlineAlignment, assertLayout]) {
+    await assert.rejects(run(page, {root: 'aside'}), /No visible/);
+    await assert.rejects(run(page, {selector: '.missing'}), /No visible/);
+  }
+  await assert.rejects(assertLayout(page, {selector: '.missing', extraSelector: 'button'}), /No visible/);
+  await page.locator('main').evaluate(el => el.insertAdjacentHTML('beforeend', '<div class="empty" style="height:10px"></div>'));
+  await assert.rejects(assertLayout(page, {selector: '.empty'}), /No visible/);
+  const original = page.viewportSize();
+  const result = await assertLayout(page, {root: 'main', viewports: [320, 390, 768, 1280]});
+  assert.deepEqual(result.locales.map(row => row.viewport), [320, 390, 768, 1280].map(width => width + 'x' + original.height));
+  for (const row of result.locales) {
+    assert.equal(row.textFit.checked, 1);
+    assert.equal(row.controlFit.hitChecked, 1);
+    assert.ok(row.inlineAlignment);
+  }
+  assert.deepEqual(page.viewportSize(), original);
+  await page.addStyleTag({content: 'main:after { content:""; position:fixed; inset:0; background:#aaa }'});
+  await assert.rejects(assertLocaleFit(page, {locales: ['en'], switchLocale() {}, checkHitTarget: true}), /occluded/);
+  await assert.rejects(assertLayout(page, {viewports: [320]}), /occluded/);
+  await page.setContent('<button>Background</button><dialog><button>Close</button></dialog>');
+  await page.locator('dialog').evaluate(dialog => dialog.showModal());
+  const modal = await assertLayout(page);
+  assert.equal(modal.locales[0].controlFit.hitChecked, 1);
+  await page.setContent('<h2>Title</h2><button style="display:flex;align-items:start"><svg height="36" width="12"></svg>Save</button>');
+  await assert.rejects(assertLayout(page, {selector: 'h2'}), /alignment failed/);
+  await page.setContent('<details><summary>Expand</summary></details><button style="pointer-events:none">Save</button>');
+  await assert.rejects(assertLayout(page), /occluded button/);
+  await page.addStyleTag({content: 'details:after { content:""; position:fixed; inset:0 }'});
+  await assert.rejects(assertLayout(page), /occluded summary/);
+  await page.setContent('<h2>Title</h2><button>Save</button><div style="position:fixed;inset:0"></div>');
+  await assert.rejects(assertLocaleFit(page, {locales: ['en'], switchLocale() {}, selector: 'h2', checkHitTarget: true}), /occluded button/);
+  assert.deepEqual(page.viewportSize(), original);
 });
 
 test('assertLocaleFit checks each locale and viewport, restores the original viewport, and counts one suite assertion', {skip: !process.env.QA_BROWSER_EXECUTABLE}, async t => {
@@ -742,7 +993,19 @@ test('assertLocaleFit checks each locale and viewport, restores the original vie
     {id: 'fit-fail', surface: 'website', async run(qa) {
       const page = await (await qa.browser()).newPage()
       await page.setContent('<button style="width:24px;white-space:nowrap;overflow:hidden">Settings</button>')
-      await qa.assertLocaleFit(page, {locales: ['en', 'tr'], switchLocale: async () => {}})
+      try {
+        await qa.assertLayout(page, {locales: ['en', 'tr'], viewports: [320], switchLocale: async () => {}})
+      } finally { await page.close() }
+    }},
+    {id: 'locale-error', surface: 'website', async run(qa) {
+      const page = await (await qa.browser()).newPage()
+      try {
+        await qa.assertLayout(page, {locales: ['tr'], viewports: [390], switchLocale() { throw new Error('Unloaded') }})
+      } finally { await page.close() }
+    }},
+    {id: 'measurement-error', surface: 'website', async run(qa) {
+      const page = await (await qa.browser()).newPage()
+      try { await qa.assertTextFit(page, {root: '['}) } finally { await page.close() }
     }},
   ]`);
   const cli = new URL('../scripts/qa.mjs', import.meta.url).pathname;
@@ -755,7 +1018,18 @@ test('assertLocaleFit checks each locale and viewport, restores the original vie
   assert.equal(report.results[0].assertions, 2);
   assert.equal(report.results[1].status, 'fail');
   assert.equal(report.results[1].assertions, 1);
-  assert.match(report.results[1].reason, /Locale fit failed[\s\S]*\[en 1365x900\][\s\S]*\[tr 1365x900\]/);
+  assert.match(report.results[1].reason, /Layout failed.*\[en 320x900\].*\[tr 320x900\]/);
+  const [en, tr] = report.results[1].layout;
+  assert.equal(en.text, 1);
+  assert.equal(en.hits, 1);
+  assert.equal(tr.locale, 'tr');
+  assert.equal(tr.viewport, '320x900');
+  const shot = await readFile(en.screenshot);
+  assert.equal(shot.readUInt32BE(16), 320);
+  assert.match(report.results[2].reason, /Locale switch failed.*Unloaded/);
+  assert.equal((await readFile(report.results[2].layout[0].screenshot)).readUInt32BE(16), 390);
+  assert.equal(report.results[3].status, 'fail');
+  assert.ok((await stat(report.results[3].layout[0].screenshot)).size > 0);
 });
 
 test('text fit reports clipping at nested targets and ancestors on the physical start edges', {skip: !process.env.QA_BROWSER_EXECUTABLE}, async t => {

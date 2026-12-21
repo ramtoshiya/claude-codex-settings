@@ -1,0 +1,21 @@
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -13,3 +13,3 @@
+ task-started resources, and settling on Drop. Never merge or close a teammate's
+-PR. Use `leaving-pr-comments` for every GitHub comment.
++PR. Follow the repository's rules for GitHub comments.
+
+@@ -44,2 +44,13 @@
+    them. In T3 Code, call `unwatch_pull_request` if watching.
++   Automatically remove this thread's verified Git resources. Include
++   `--prune` in step 1's fetch and reuse `github-dev:clean-gone-branches`
++   for gone branch checks if available. Also check worktrees recreated
++   without an upstream. Verify each tip is in the fetched base or is the
++   exact merged PR head whose patch matches the squash commit on the base.
++   Check `git status --short --ignored`. Preserve dirty, locked, shared or
++   unverified work, primary checkouts and default branches. From a surviving
++   checkout, remove clean task worktrees before deleting their local branches
++   (use `git branch -D` for verified squash merges). Remove redundant task
++   checkouts only if they have no unique refs, stashes, files or linked
++   worktrees. Verify removals before settling.
+ 4. **Settle:** If every close and comment succeeded, call `t3_thread_organize`

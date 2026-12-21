@@ -11,12 +11,21 @@ Lead with what happened or what the reader needs to do. Cut generic greetings, w
 Review landing copy against these rules:
 
 - Headline states the outcome in 4 to 7 sharp words, not corporate boilerplate or mechanism jargon (`Fast local search, minus the setup.`, not `Unified Enterprise Search Infrastructure Platform`)
-- Supporting line names who it is for and what it works with in one crisp sentence
+- Supporting line names who it is for and what it works with in one crisp sentence, kept to 1 or 2 balanced lines with no single-word orphan line
 - Keep modern, direct developer voice with zero corporate filler or buzzwords
-- Primary action label names the real artifact: **Download for Mac**, **Open playground**, or **Add to Chrome**, not **Get started** or **Learn more**
+- For section subtitles, keep one only when it states a real reading rule (`Lower is better. Each metric has its own scale.`)
+- Name compact hero stats with concrete nouns (`6 OAuth2`, `1 binary`) instead of cryptic shorthand (`6 + 6`), and omit raw URL slugs (`/docs/slug/`) beside titled doc links
+- Primary action label names the real artifact: **Download for Mac**, **Open playground**, or **Add to Chrome**. Use **Get started** or **Sign in** only when the account itself is the product, and never **Learn more**
+- One entry action carries no rollout machinery: never **Request closed beta access**, **Apply for invite**, or **Sign in** beside **Request access**. Sign-in enrolls closed-beta and waitlist accounts and reports the result, so no **Join waitlist** gate comes first
 - Proof states only verified facts: real counts, integrations that work today and attributed quotes from real users. Remove a claim the repository or live product cannot confirm rather than soften it
 - A caption for an animated example names the one behavior it shows
 - Flag internal codenames, build names and roadmap items presented as shipped
+
+## Comparison matrices and cost charts
+
+- Write each feature-matrix row as a 3 to 7 word concrete outcome (`Sign-in in the same tab`, `Two Google accounts on one user`), never an abstract category (`Sign-in flow`) paired with a datasheet sentence
+- Keep comparison cells scannable: use checkmarks, horizontal dashes, or 1 to 3 word distinctions (`Popup`, `Links only`, `Manual`, `Automatic`) instead of multi-clause sentences or `"Not included"`
+- Pair each metric in a cost or footprint chart with a short plain takeaway (`40–80× less than Supabase`, `No database server`) and put caveats in one bottom footnote instead of repeating them per row
 
 ## SEO and share snippets
 
@@ -41,5 +50,7 @@ Review product docs against these rules:
 Apply these checks when reviewing visible view headings, toolbar labels, and status indicators:
 
 - Name the action in the user's words. Replace a database label like **Save 3 contacts as known people** with **Save 3 contacts** when the extra words only describe how records are stored. Replace **Queued** with **File received. You can close this tab.** if processing continues after they leave. Remove phrases from the prompt or project brief unless they help someone use the screen.
-- **Trim filler nouns from self-evident controls**: use a standalone count circle (`1` with tooltip and accessible label `1 pending item`) rather than `Items 1`, and an icon-only `Sync` or `+` toolbar button with a tooltip rather than repeating `Sync` text next to the icon
+- **Trim words, not meaning**: a universal icon such as `+`, search or close can stand alone with an accessible name and a tooltip. A count keeps a visible noun or sits in a row that already names it (`Pending 3`, not a bare `3`), because hover tooltips never appear on touch
+- **Name the item, not its default story**: drop copy that restates the default origin or what the app did not do, such as `Added by you` or `link saved, content not read`. Lead with what the item is (`Q3 budget`, `Google Doc`, `owner/repo#12`) and add a next step only when one exists (`Connect Drive to read it`)
+- **One line per modal**: follow a modal heading with at most one line of about 10 to 12 words (`We'll email you when your seat opens.`). Cut sentences that restate the heading or narrate obvious mechanics (`We are letting people in gradually`), and drop captions a mark already says, such as `Google account` under a Google `G`
 - **Keep loading wording off compact spinner buttons**: show the spinner alone (`aria-label="Syncing…"`) rather than squeezing `Syncing…` beside an icon inside a fixed-size toolbar button

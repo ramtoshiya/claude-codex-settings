@@ -109,6 +109,11 @@ jobs:
           node plugins/qa/node_modules/playwright-core/cli.js install --with-deps webkit
           QA_WEBKIT=1 QA_BROWSER_EXECUTABLE="$chrome" npm test --prefix plugins/qa
 
+      - name: Test capture studio recorder and templates
+        run: |
+          chrome=$(command -v google-chrome)
+          QA_BROWSER_EXECUTABLE="$chrome" node --test plugins/capture/tests/*.test.mjs
+
       - name: Test Antigravity reference packaging
         run: python .github/scripts/test_antigravity.py
 
@@ -135,6 +140,9 @@ jobs:
 
       - name: Test format hook
         run: python .github/scripts/test_post_write.py
+
+      - name: Test Redalert logging audit
+        run: python -m unittest discover -s plugins/redalert/skills/redalert/scripts
 
       - name: Test 1Password vault audit
         run: python plugins/onepassword-skills/tests/test_audit_vault.py

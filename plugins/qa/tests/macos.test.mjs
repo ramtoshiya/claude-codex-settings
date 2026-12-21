@@ -47,6 +47,7 @@ else console.log(JSON.stringify({protocol: 1, status: 'ok', data: request.operat
     assert.deepEqual(await manual.call('drag', params), params);
     const fixture = await macos({driver, contract, mode: 'fixture'});
     assert.deepEqual(await fixture.call('click', params), params);
+    assert.deepEqual(await fixture.call('click', {...params, allowBackground: true}), {...params, allowBackground: true});
     await writeFile(driver, '\n', {flag: 'a'});
     await assert.rejects(manual.call('snapshot', params), /Driver changed/);
   } finally { await rm(root, {recursive: true, force: true}); }
@@ -92,6 +93,8 @@ test('Swift owner evidence rejects adapter success, skipped tests, failure and m
     [{code: 1}, /completed successfully/],
     [{stdout: 'Test run with 72 tests passed'}, /App self-test/],
     [{stdout: 'Test run with 72 tests passed\n{\n  "passed": false\n}\n'}, /App self-test/],
+    [{stderr: '2026-12-16 12:00:00.000 Alim[1:1] Invalid message sent to event "NSEvent: type=LMouseDown"', stdout: result.stdout}, /AppKit or ObjC exceptions/],
+    [{stderr: '*** Terminating app due to uncaught exception \'NSInternalInconsistencyException\'', stdout: result.stdout}, /AppKit or ObjC exceptions/],
   ]) assert.throws(() => assertSwiftTests(assert, {...result, ...change}, {selfTest: true}), reason);
 });
 
@@ -99,4 +102,60 @@ if (process.platform !== 'darwin') test('native test CLI blocks on Linux before 
   const result = await command(process.execPath, [cli, 'test', '--script', '/does-not-exist']);
   assert.equal(result.code, 2);
   assert.match(result.stderr, /require a macOS runner/);
+});
+
+test('Swift failure diagnostics stay visible ahead of trailing swift-frontend dumps', () => {
+  const compilerDump = `Command line: /usr/bin/swift-frontend -frontend -c ${'-I /path/to/mod '.repeat(350)} -Xcc -DTARGET`;
+  const compileStderr = [
+    '/tmp/Tests/OpenScribeCoreTests.swift:2601:20: error: recursive expansion of macro \'require\'',
+    '  let row = try #require(try decoder.decode(Row.self, from: #require(data)))',
+    '                   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+    '/tmp/Tests/OpenScribeCoreTests.swift:2601:24: note: in expansion of macro \'require\'',
+    compilerDump,
+  ].join('\n');
+  assert.throws(
+    () => assertSwiftTests(assert, {code: 1, stderr: compileStderr, stdout: ''}),
+    err => /recursive expansion of macro 'require'/.test(err.message) && !err.message.includes('-Xcc -DTARGET'),
+  );
+
+  const testFailureOut = [
+    '✘ Test "decodeRow()" recorded an issue at OpenScribeCoreTests.swift:120:5: Expectation failed: (actual == expected)',
+    '  ↳ actual: "old"',
+    ...Array.from({length: 120}, (_, i) => `trailing noise line ${i} ${'x'.repeat(30)}`),
+  ].join('\n');
+  assert.throws(
+    () => assertSwiftTests(assert, {code: 1, stderr: '', stdout: testFailureOut}),
+    /Expectation failed: \(actual == expected\)/,
+  );
+
+  const passingWithFailedName = Array.from(
+    {length: 60},
+    (_, i) => `✔ Test "request ${i} failed returns error" passed after 0.001 seconds.`,
+  );
+  const shadowedFailureOut = [
+    ...passingWithFailedName,
+    '✘ Test "decodeRow()" recorded an issue at OpenScribeCoreTests.swift:120:5: Expectation failed: (actual == expected)',
+    '  ↳ actual: "old"',
+    '✘ Test run with 61 tests failed after 0.1 seconds.',
+  ].join('\n');
+  assert.throws(
+    () => assertSwiftTests(assert, {code: 1, stderr: '', stdout: shadowedFailureOut}),
+    err =>
+      err.message.includes('Expectation failed: (actual == expected)') &&
+      !err.message.includes('request 0 failed returns error'),
+  );
+
+  assert.throws(
+    () => assertSwiftTests(assert, {code: 1, stderr: 'plain trailing failure detail', stdout: ''}),
+    /plain trailing failure detail/,
+  );
+
+  const exceptionStderr = [
+    '2026-12-16 12:00:00.000 Alim[1:1] *** Terminating app due to uncaught exception \'NSInternalInconsistencyException\', reason: \'Invalid message sent to event\'',
+    ...Array.from({length: 120}, (_, i) => `trailing noise line ${i} ${'x'.repeat(30)}`),
+  ].join('\n');
+  assert.throws(
+    () => assertSwiftTests(assert, {code: 1, stderr: exceptionStderr, stdout: ''}),
+    /NSInternalInconsistencyException/,
+  );
 });
