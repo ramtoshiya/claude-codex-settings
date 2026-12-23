@@ -270,6 +270,9 @@ export function Landing() {
     "crowded-row-actions",
     "unaligned-inline-icon",
     "detached-account-logout",
+    "dead-end-notice",
+    "wordy-helper-text",
+    "version-in-copy",
     "sticky-viewport-gap",
     "layout-containment-trap",
   ]);
@@ -751,6 +754,52 @@ export function Controls() {
     "Controls.tsx:16:review",
     "Template.vue:3:review",
   ]);
+});
+
+test("dead-end-notice flags a notice that names a fix but only closes, sparing ones that hold or receive the action", (t) => {
+  const { findings } = runAudit(t, {
+    "Bad.tsx": [
+      '<div role="alert"><p>Reconnect calendar permission on the web to respond.</p><button onClick={close}>Dismiss</button></div>',
+      '<Alert><Alert.Title>Your session expired. Sign in again.</Alert.Title><Button isIconOnly aria-label="Close" onPress={close}><XIcon /></Button></Alert>',
+      '<Banner><p>Allow microphone access to record.</p><Button>Got it</Button></Banner>',
+      '<div role="alert"><p>Reconnect your calendar to reply.</p><button onClick={close}>×</button></div>',
+      '<div><p role="alert">Reconnect your calendar to reply.</p><button onClick={close}>Dismiss</button></div>',
+    ].join("\n"),
+    "Good.tsx": [
+      '<div role="alert"><p>Allow replies as {email}</p><button onClick={reconnect}>Reconnect</button><button aria-label="Dismiss" onClick={close}><XIcon /></button></div>',
+      '<Alert><p>Reconnect your calendar to reply.</p>{action}<Button>Dismiss</Button></Alert>',
+      '<Alert><p>Reconnect your calendar to reply.</p><Button onPress={run}>{label}</Button><Button>Dismiss</Button></Alert>',
+      '<div role="alert"><p>The event changed. Try again.</p><button>Dismiss</button></div>',
+      '<p>Reconnect your calendar to reply.</p>',
+      '<div role="alert"><p>Your session expired. Sign in again.</p><button onClick={go}>Close and sign in</button></div>',
+      '<div><p role="alert">Reconnect your calendar to reply.</p><button onClick={run}>Reconnect</button><button onClick={close}>Dismiss</button></div>',
+    ].join("\n"),
+  }, { rules: new Set(["dead-end-notice"]) });
+  assert.deepEqual(findings.map((f) => [path.basename(f.file), f.line]), [1, 2, 3, 4, 5].map((line) => ["Bad.tsx", line]));
+});
+
+test("wordy-helper-text flags long text under a heading that already has its control", (t) => {
+  const long = "Ask answers on the plan you already pay for while this Mac is on and signed in, and our model answers otherwise.";
+  const { findings } = runAudit(t, {
+    "Bad.tsx": [
+      `<section><h3>Use your plan</h3><p>${long}</p><button>Connect</button></section>`,
+      `<Card><div><Card.Title>Use your plan</Card.Title><Card.Description>${long}</Card.Description></div><Button>Connect</Button></Card>`,
+      `<section><h3>Use your plan</h3>{on ? <><p>${long}</p></> : null}<button>Connect</button></section>`,
+    ].join("\n"),
+    "Good.tsx": [
+      `<main><section><h3>About</h3><p>${long}</p></section><section><ul><li><button>Delete</button></li></ul></section></main>`,
+      '<section><h3>Sync</h3><p>{on ? "Your meetings sync every few minutes now" : "Sync is paused until you turn it on"}</p><button>Turn off</button></section>',
+      "<section><h3>Connect your AI</h3><button>Connect</button></section>",
+      "<section><h3>Delete recording</h3><p>This removes the audio and transcript for everyone.</p><button>Delete</button></section>",
+      `<article><h2>How it works</h2><p>${long}</p><button>Copy</button></article>`,
+      `<section><h2>How it works</h2><p>${long}</p><a href="/docs">Read more</a></section>`,
+      `<section><h1>Meetings, remembered</h1><p>${long}</p><button>Try it</button></section>`,
+      `<div role="alert"><h3>Payment failed</h3><p>${long}</p><button>Fix</button></div>`,
+      `<Alert><Alert.Title>Payment failed</Alert.Title><Alert.Description>${long}</Alert.Description><Button>Fix</Button></Alert>`,
+      `<section><h3>Claude</h3><p role="alert">${long}</p><button>Try again</button></section>`,
+    ].join("\n"),
+  }, { rules: new Set(["wordy-helper-text"]) });
+  assert.deepEqual(findings.map((f) => [path.basename(f.file), f.line]), [1, 2, 3].map((line) => ["Bad.tsx", line]));
 });
 
 test("detached-account-logout catches non-interactive chrome avatars and detached icon-only logout buttons while sparing menu triggers, tables, forms, and labeled sign-out", (t) => {
@@ -1705,4 +1754,22 @@ test("structural audit spares multiline block-span buttons, literal ternaries, m
       "RowCases.tsx:8:crowded-row-actions",
     ],
   );
+});
+
+test("version-in-copy flags update messages that name a version", (t) => {
+  const { findings } = runAudit(t, {
+    "Bad.tsx": `
+<button>Update to {latestVersion}</button>
+<button>Update to 2.4.1</button>
+<Toast title={\`Version \${app.version} is ready\`} />
+`,
+    "Good.tsx": `
+<button>Update</button>
+<dl><dt>Version</dt><dd>{version}</dd></dl>
+<p>Upgrade to 2.5 GB of storage</p>
+<button>Update to {conversion}</button>
+`,
+    "Update.swift": 'LabeledContent("Version \\(version) is ready")\nText("Alim \\(version)")\n',
+  }, { rules: ["version-in-copy"] });
+  assert.deepEqual(findings.map((f) => `${path.basename(f.file)}:${f.line}`).sort(), ["Bad.tsx:2", "Bad.tsx:3", "Bad.tsx:4", "Update.swift:1"]);
 });

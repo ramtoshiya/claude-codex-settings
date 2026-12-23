@@ -19,6 +19,9 @@ export const RULES = [
   "tight-label-box",
   "unaligned-inline-icon",
   "detached-account-logout",
+  "dead-end-notice",
+  "wordy-helper-text",
+  "version-in-copy",
   "layout-containment-trap",
 ];
 
@@ -154,7 +157,12 @@ export const STRUCTURAL_RULES = new Set([
   "tight-label-box",
   "unaligned-inline-icon",
   "detached-account-logout",
+  "dead-end-notice",
+  "wordy-helper-text",
 ]);
+// An update message that names a version, written as x.y.z or as an interpolated `version`, `latestVersion` or `app.version`
+const VERSION = String.raw`v?(?:\d+\.\d+\.\d+|(?:\$?\{|\\\()(?:[\w.]*\.)?(?:version|\w*Version)[})])`;
+export const VERSION_COPY_RE = new RegExp(`["'\`>]\\s*(?:(?:[Uu]pdate|[Uu]pgrade) to ${VERSION}|[Vv]ersion ${VERSION} is (?:ready|available))`, "g");
 export const HTML_VOID_TAGS = new Set([
   "area",
   "base",
@@ -249,7 +257,7 @@ export const RULE_REMEDIES = {
   "rounded-accent-border": {
     css: {
       suggestion: "Replace the curved single-side stripe with a uniform 1px subtly tinted border and quiet tinted surface.",
-      example: "border: 1px solid color-mix(in srgb, var(--note) 26%, var(--border)); background: color-mix(in srgb, var(--note) 7%, var(--subtle)); border-radius: 10px;",
+      example: "border: 1px solid color-mix(in srgb, var(--note) 26%, var(--border)); background: color-mix(in srgb, var(--note) 7%, var(--subtle)); border-radius: 8px;",
     },
     tw: {
       suggestion: "Replace the single-side thick border on a rounded box with a uniform 1px tinted border, quiet surface fill, and a leading icon or concise title.",
@@ -257,13 +265,13 @@ export const RULE_REMEDIES = {
     },
     inline: {
       suggestion: "Use a uniform 1px border and subtle surface tint instead of mixing borderRadius with a thick left border.",
-      example: 'style={{ borderRadius: 10, border: "1px solid rgba(59, 130, 246, 0.28)", background: "rgba(59, 130, 246, 0.06)" }}',
+      example: 'style={{ borderRadius: 8, border: "1px solid rgba(59, 130, 246, 0.28)", background: "rgba(59, 130, 246, 0.06)" }}',
     },
   },
   "left-accent-bar": {
     css: {
       suggestion: "Remove the decorative left accent bar. Separate the section with a 1px hairline border/divider or a quiet surface card.",
-      example: "border: 1px solid var(--border); border-radius: 10px; background: var(--subtle);",
+      example: "border: 1px solid var(--border); border-radius: 8px; background: var(--subtle);",
     },
     cssNeutral: {
       suggestion: "Needs human context: verify whether this 2px neutral left rule is structural or an unnecessary accent line, and switch to a 1px hairline or top separator if decorative.",
@@ -283,11 +291,11 @@ export const RULE_REMEDIES = {
     },
     swift: {
       suggestion: "Remove the leading vertical bar overlay and differentiate rows with a subtle background fill, 1pt stroke, or an SF Symbol icon.",
-      example: ".background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))",
+      example: ".background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))",
     },
     svg: {
       suggestion: "Needs human context: verify whether this thin left rectangle is an intentional chart bar or a decorative accent stripe, and replace decorative card stripes with a uniform outer stroke.",
-      example: '<rect x="0" y="0" width="320" height="80" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.16" />',
+      example: '<rect x="0" y="0" width="320" height="80" rx="8" fill="none" stroke="currentColor" stroke-opacity="0.16" />',
     },
     email: {
       suggestion: "Replace the narrow colored email table cell with a subtle inset panel bordered uniformly at 1px.",
@@ -401,21 +409,33 @@ export const RULE_REMEDIES = {
     },
   },
   "crowded-row-actions": {
-    suggestion: "Keep status visible, keep More visible on every row and show at most two icons. See row actions in control-examples.md.",
+    suggestion: "Keep status visible, move occasional commands into More and show at most two icons. See row actions in control-examples.md.",
     example: '<li><span>{task.title}</span><span>Overdue</span><RowMenu aria-label={`More actions for ${task.title}`} /></li>',
   },
   "unaligned-inline-icon": {
     suggestion: "Needs human context: add `items-center` (or `align-items: center`) to horizontal flex controls pairing an icon or logo with text.",
     example: '<button type="button" className="inline-flex items-center gap-2"><SearchIcon className="size-4" /> Search</button>',
   },
+  "version-in-copy": {
+    suggestion: "Name the action alone. Keep the version in About and diagnostics.",
+    example: "<button>Update</button>",
+  },
+  "wordy-helper-text": {
+    suggestion: "Delete the line if people press the right control without it. Otherwise keep one short line, and keep facts such as a plan type as a chip.",
+    example: '<h3>Connect your AI</h3><div className="flex items-center justify-between"><span>Claude</span><button type="button">Connect</button></div>',
+  },
+  "dead-end-notice": {
+    suggestion: "Put the fixing action in the notice, for the exact account and access the error names, and keep closing as a small secondary mark. See notices that carry their fix in control-examples.md.",
+    example: '<div role="alert"><p>Allow replies as {email}</p><button type="button" onClick={reconnect}>Reconnect</button><button type="button" aria-label="Dismiss" onClick={dismiss}><XIcon aria-hidden="true" /></button></div>',
+  },
   "detached-account-logout": {
     logout: {
-      suggestion: "Needs human context: move the detached icon-only logout button inside a clickable avatar menu trigger (`aria-haspopup=\"menu\"`) with user identity and a labeled Sign out item.",
-      example: '<button type="button" aria-haspopup="menu" aria-expanded={open} aria-label="Account menu" onClick={toggle}><UserAvatar user={user} /></button>{open ? <div role="menu"><p>{user.name}</p><button type="button" role="menuitem" onClick={signOut}>Sign out</button></div> : null}',
+      suggestion: "Needs human context: move the detached icon-only logout button inside a clickable avatar menu trigger (`aria-haspopup=\"menu\"`) with Settings and a labeled Sign out item.",
+      example: '<button type="button" aria-haspopup="menu" aria-expanded={open} aria-label={`Account menu for ${user.email}`} onClick={toggle}><UserAvatar user={user} /></button>{open ? <div role="menu"><a role="menuitem" href="/settings">Settings</a><button type="button" role="menuitem" onClick={signOut}>Sign out</button></div> : null}',
     },
     avatar: {
-      suggestion: "Needs human context: turn this chrome avatar into an interactive menu trigger (`<button aria-haspopup=\"menu\">` or `<Dropdown.Trigger>`) opening an account popover with profile info and Sign out.",
-      example: '<button type="button" aria-haspopup="menu" aria-expanded={open} aria-label="Account menu" onClick={toggle}><UserAvatar user={user} /></button>{open ? <div role="menu"><p>{user.name}</p><button type="button" role="menuitem" onClick={signOut}>Sign out</button></div> : null}',
+      suggestion: "Needs human context: turn this chrome avatar into an interactive menu trigger (`<button aria-haspopup=\"menu\">` or `<Dropdown.Trigger>`) opening an account menu with Settings and Sign out.",
+      example: '<button type="button" aria-haspopup="menu" aria-expanded={open} aria-label={`Account menu for ${user.email}`} onClick={toggle}><UserAvatar user={user} /></button>{open ? <div role="menu"><a role="menuitem" href="/settings">Settings</a><button type="button" role="menuitem" onClick={signOut}>Sign out</button></div> : null}',
     },
   },
 };

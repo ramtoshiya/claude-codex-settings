@@ -73,6 +73,8 @@ A provider can accept a connection and refuse the session a moment later, for ex
 
 For shared provider quotas, count calls at the provider fixture. Return a 429 with a known retry delay, then add work under the same quota. Assert zero further calls until expiry and successful completion afterward. If a record can change in flight, edit it before returning the 429 and verify the retry processes the new revision.
 
+For screens that open or list user data, seed the largest record a real user has and hold the action to a time, request and size budget with `qa.assertPerformance`. An outcome check passes a screen that shows the right rows after eleven seconds. See [speed and size](runner.md#speed-and-size).
+
 For anonymous public pages and background widgets, assert request budgets with `qa.assertRequestBudget(page, { forbidden, max }, run)` so guest visits issue zero calls to `/user/profile`, `/support/identity`, or session-polling endpoints. On streaming 404 or expired-session fault fixtures, bound retries (such as `<= 2` attempts) with `qa.assertRequestBudget` and surface a single recovery prompt instead of an unbounded retry storm. For web OAuth redirect flows, run `qa.checkOAuthRedirect({ startUrl, callbackUrl, origin, locales })` to verify PKCE `S256`, `SameSite=Lax`, `HttpOnly`, `Max-Age >= 600`, `Cache-Control: no-store`, open-redirect rejection, and `3xx` recovery back to `<origin>` with cleared state cookies and zero session cookies on missing state, mismatched state, and `error=access_denied` cancellation.
 
 Live acceptance gates name the platform behavior they rely on, such as which browser API a provider page calls, and check it first. When it breaks, fail with that assumption named, so a platform change is not read as a product regression.
@@ -101,6 +103,14 @@ for (const [width, height] of [[1280, 720], [390, 664], [844, 390]]) {
 ```
 
 Run the same isolated journey twice with `project-qa run --filter history.scroll --browser chromium` and `--browser webkit`. Inspect the engine in each report. Use a fresh fixture for each run when the journey writes data. Keep Chromium CDP touch gestures (`qa.emulateTouch`) in separate cases from WebKit sheet and form geometry checks so WebKit runs do not fail on CDP touch setup. Check a touch swipe separately in Chromium and repeat device-specific keyboard or momentum issues on the affected device. After enlarging a window with an open phone sheet, type into the composer to catch a leftover inert background.
+
+Then check that the page holds still once the reader stops:
+
+```js
+await qa.assertScrollStability(page)
+```
+
+A title that appears in a sticky bar, or a header that shrinks, resizes the page while it scrolls. The page then jumps, and in a Mac or iOS web view WebKit can keep painting it away from where it takes clicks, so a name on screen does nothing and the empty space under it opens the link. The DOM reports the right positions all along, so a DOM or Playwright click passes. This check fails on the cause in both engines. Seeing the misplaced clicks themselves takes a capture of the real app window. Let the changing part float with `position: absolute` over room the bar makes by moving its `top`, and keep its size in the flow constant. Turning scroll anchoring off makes the content jump by the size of the change instead. Cancelling that jump with a negative margin still moved the page back near its end in WebKit.
 
 Native `date`, `month`, and `time` inputs keep wider intrinsic chrome in iOS and WebKit than desktop browsers. Check multi-column date forms at `390` px and `320` px with `qa.assertControlFit`. Run `qa.assertControlFit(page, {root: 'dialog, [role="dialog"]', checkHitTarget: true})` after scrolling representative controls into view and assert `fit.hitChecked > 0` so covered buttons or inputs fail immediately, and avoid `contain: layout`, `paint`, `strict`, or `content` on ancestors that host `position: fixed` sheets.
 
